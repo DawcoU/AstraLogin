@@ -11,7 +11,6 @@ import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Semaphore;
 
 public class PasswordHasher {
 
@@ -20,7 +19,8 @@ public class PasswordHasher {
     private final SecureRandom secureRandom = new SecureRandom();
 
     // Globalny czas ostatniego przeliczenia hasła na serwerze (w ms)
-    private final Semaphore hashingSemaphore;
+    private final Object hashingLock = new Object();
+    private int activeHashings;
     private final Map<UUID, Long> playerCooldowns = new ConcurrentHashMap<>();
 
     //--------------------------------------------------
@@ -41,12 +41,6 @@ public class PasswordHasher {
         if (!this.argon2Available) {
             plugin.getLogger().warning("Argon2 classes not found! Falling back to BCrypt.");
         }
-
-        int rawMaxConcurrent = plugin.getConfig().getInt("security.hashing.rate-limit.max-concurrent-hashings", 2);
-        // Gwarantuje przedział od 1 do liczby rdzeni procesora
-        int safeMaxConcurrent = Math.max(1, Math.min(Runtime.getRuntime().availableProcessors(), rawMaxConcurrent));
-
-        this.hashingSemaphore = new Semaphore(safeMaxConcurrent);
     }
 
     public enum HashAlgorithm {
@@ -86,6 +80,69 @@ public class PasswordHasher {
         }
     }
 
+    private record HashSlotResult(HashStatus status, long remainingSeconds) {}
+
+    /**
+     * Atomowo sprawdza cooldown gracza i limit równoległych operacji.
+     */
+    private HashSlotResult acquireHashingSlot(UUID playerUuid) {
+        synchronized (hashingLock) {
+            long rawCooldownMs = plugin.getConfig().getLong(
+                    "security.hashing.rate-limit.player-cooldown-ms", 2000L
+            );
+
+            long safeCooldownMs = Math.max(100L, Math.min(60000L, rawCooldownMs));
+            long now = System.nanoTime() / 1_000_000L;
+
+            if (playerUuid != null) {
+                Long lastTry = playerCooldowns.get(playerUuid);
+
+                if (lastTry != null) {
+                    long elapsed = Math.max(0L, now - lastTry);
+
+                    if (elapsed < safeCooldownMs) {
+                        long remainingMs = safeCooldownMs - elapsed;
+                        long remainingSeconds = (long) Math.ceil(remainingMs / 1000.0);
+
+                        return new HashSlotResult(
+                                HashStatus.RATE_LIMITED_PLAYER,
+                                remainingSeconds
+                        );
+                    }
+                }
+            }
+
+            int rawMaxConcurrent = plugin.getConfig().getInt(
+                    "security.hashing.rate-limit.max-concurrent-hashings", 2
+            );
+
+            int safeMaxConcurrent = Math.max(
+                    1,
+                    Math.min(Runtime.getRuntime().availableProcessors(), rawMaxConcurrent)
+            );
+
+            if (activeHashings >= safeMaxConcurrent) {
+                return new HashSlotResult(HashStatus.RATE_LIMITED_SERVER, 0L);
+            }
+
+            activeHashings++;
+
+            if (playerUuid != null) {
+                playerCooldowns.put(playerUuid, now);
+            }
+
+            return new HashSlotResult(HashStatus.SUCCESS, 0L);
+        }
+    }
+
+    private void releaseHashingSlot() {
+        synchronized (hashingLock) {
+            if (activeHashings > 0) {
+                activeHashings--;
+            }
+        }
+    }
+
     // Główna z UUID gracza (do komend /register, /zmienhaslo)
     // --- GENEROWANIE HASHA ---
     public HashingResult hashPassword(String password) {
@@ -97,30 +154,14 @@ public class PasswordHasher {
             return new HashingResult(HashStatus.INVALID_PASSWORD, null);
         }
 
-        long now = System.currentTimeMillis();
-        long rawCooldownMs = plugin.getConfig().getLong("security.hashing.rate-limit.player-cooldown-ms", 2000L);
-        long safeCooldownMs = Math.max(100L, Math.min(60000L, rawCooldownMs));
+        HashSlotResult slot = acquireHashingSlot(playerUuid);
 
-        // Cooldown gracza
-        if (playerUuid != null) {
-            long lastPlayerTry = playerCooldowns.getOrDefault(playerUuid, 0L);
-            long timePassed = now - lastPlayerTry;
-
-            if (timePassed < safeCooldownMs) {
-                long remainingMs = safeCooldownMs - timePassed;
-                long remainingSeconds = (long) Math.ceil(remainingMs / 1000.0);
-                return new HashingResult(HashStatus.RATE_LIMITED_PLAYER, null, remainingSeconds);
-            }
-        }
-
-        // Semafor CPU
-        if (!hashingSemaphore.tryAcquire()) {
-            return new HashingResult(HashStatus.RATE_LIMITED_SERVER, null);
-        }
-
-        // Cooldown dopiero po zdobyciu slotu
-        if (playerUuid != null) {
-            playerCooldowns.put(playerUuid, now);
+        if (slot.status() != HashStatus.SUCCESS) {
+            return new HashingResult(
+                    slot.status(),
+                    null,
+                    slot.remainingSeconds()
+            );
         }
 
         try {
@@ -135,7 +176,7 @@ public class PasswordHasher {
             plugin.getLogger().severe("Error while hashing password: " + t.getMessage());
             return new HashingResult(HashStatus.ERROR, null);
         } finally {
-            hashingSemaphore.release();
+            releaseHashingSlot();
         }
     }
 
@@ -158,9 +199,28 @@ public class PasswordHasher {
                 : hashArgon2(password);
     }
 
-    private String hashBCrypt(String password) {
+    private int getBCryptCost() {
         int cost = plugin.getConfig().getInt("security.hashing.bcrypt.cost", 12);
-        cost = Math.max(10, Math.min(16, cost));
+        return Math.max(10, Math.min(16, cost));
+    }
+
+    private int getArgon2Iterations() {
+        int iterations = plugin.getConfig().getInt("security.hashing.argon2.iterations", 3);
+        return Math.max(1, Math.min(10, iterations));
+    }
+
+    private int getArgon2MemoryKb() {
+        int memoryKb = plugin.getConfig().getInt("security.hashing.argon2.memory-kb", 32768);
+        return Math.max(4096, Math.min(131072, memoryKb));
+    }
+
+    private int getArgon2Parallelism() {
+        int parallelism = plugin.getConfig().getInt("security.hashing.argon2.parallelism", 1);
+        return Math.max(1, Math.min(4, parallelism));
+    }
+
+    private String hashBCrypt(String password) {
+        int cost = getBCryptCost();
 
         try {
             return BCrypt.hashpw(password, BCrypt.gensalt(cost));
@@ -175,14 +235,9 @@ public class PasswordHasher {
             return hashBCrypt(password);
         }
 
-        int iterations = plugin.getConfig().getInt("security.hashing.argon2.iterations", 3);
-        iterations = Math.max(1, Math.min(10, iterations));
-
-        int memoryKb = plugin.getConfig().getInt("security.hashing.argon2.memory-kb", 32768);
-        memoryKb = Math.max(4096, Math.min(131072, memoryKb));
-
-        int parallelism = plugin.getConfig().getInt("security.hashing.argon2.parallelism", 1);
-        parallelism = Math.max(1, Math.min(4, parallelism));
+        int iterations = getArgon2Iterations();
+        int memoryKb = getArgon2MemoryKb();
+        int parallelism = getArgon2Parallelism();
 
         char[] passArray = password.toCharArray();
         try {
@@ -214,30 +269,15 @@ public class PasswordHasher {
             return new VerificationResult(HashStatus.INVALID_PASSWORD, false, null);
         }
 
-        long now = System.currentTimeMillis();
-        long rawCooldownMs = plugin.getConfig().getLong("security.hashing.rate-limit.player-cooldown-ms", 2000L);
-        long safeCooldownMs = Math.max(100L, Math.min(60000L, rawCooldownMs));
+        HashSlotResult slot = acquireHashingSlot(playerUuid);
 
-        if (playerUuid != null) {
-            long lastPlayerTry = playerCooldowns.getOrDefault(playerUuid, 0L);
-            long timePassed = now - lastPlayerTry;
-
-            if (timePassed < safeCooldownMs) {
-                long remainingMs = safeCooldownMs - timePassed;
-                // Zaokrąglenie w górę do pełnych sekund (np. 1500 ms -> 2 sekundy)
-                long remainingSeconds = (long) Math.ceil(remainingMs / 1000.0);
-                return new VerificationResult(HashStatus.RATE_LIMITED_PLAYER, false, null, remainingSeconds);
-            }
-        }
-
-        // 2. Rezerwacja wolnego slotu CPU
-        if (!hashingSemaphore.tryAcquire()) {
-            return new VerificationResult(HashStatus.RATE_LIMITED_SERVER, false, null);
-        }
-
-        // 3. Cooldown dopiero po zdobyciu slotu
-        if (playerUuid != null) {
-            playerCooldowns.put(playerUuid, now);
+        if (slot.status() != HashStatus.SUCCESS) {
+            return new VerificationResult(
+                    slot.status(),
+                    false,
+                    null,
+                    slot.remainingSeconds()
+            );
         }
 
         try {
@@ -272,10 +312,19 @@ public class PasswordHasher {
             }
 
             boolean needsRehash = false;
-            if (preferredAlgo.equals("ARGON2ID") && !isArgonHash) {
-                needsRehash = true;
-            } else if (preferredAlgo.equals("BCRYPT") && !isBCryptHash) {
-                needsRehash = true;
+
+            if (preferredAlgo.equals("ARGON2ID")) {
+                if (!isArgonHash) {
+                    needsRehash = true;
+                } else {
+                    needsRehash = needsArgon2Rehash(storedHash);
+                }
+            } else if (preferredAlgo.equals("BCRYPT")) {
+                if (!isBCryptHash) {
+                    needsRehash = true;
+                } else {
+                    needsRehash = needsBCryptRehash(storedHash);
+                }
             }
 
             String newHash = null;
@@ -289,7 +338,7 @@ public class PasswordHasher {
             plugin.getLogger().severe("Error while verifying password: " + t.getMessage());
             return new VerificationResult(HashStatus.ERROR, false, null);
         } finally {
-            hashingSemaphore.release(); // Zwalnia slot semafora
+            releaseHashingSlot();
         }
     }
 
@@ -360,6 +409,59 @@ public class PasswordHasher {
         return java.security.MessageDigest.isEqual(actualHash, expectedHash);
     }
 
+    private boolean needsArgon2Rehash(String storedHash) {
+        try {
+            String[] parts = storedHash.split("\\$", -1);
+
+            if (parts.length != 6 || !"argon2id".equals(parts[1]) || !"v=19".equals(parts[2])) {
+                return true;
+            }
+
+            int memoryKb = -1;
+            int iterations = -1;
+            int parallelism = -1;
+
+            String[] params = parts[3].split(",");
+            for (String param : params) {
+                String[] kv = param.split("=", -1);
+
+                if (kv.length != 2) {
+                    return true;
+                }
+
+                switch (kv[0]) {
+                    case "m" -> memoryKb = Integer.parseInt(kv[1]);
+                    case "t" -> iterations = Integer.parseInt(kv[1]);
+                    case "p" -> parallelism = Integer.parseInt(kv[1]);
+                }
+            }
+
+            return memoryKb != getArgon2MemoryKb()
+                    || iterations != getArgon2Iterations()
+                    || parallelism != getArgon2Parallelism();
+
+        } catch (RuntimeException e) {
+            return true;
+        }
+    }
+
+    private boolean needsBCryptRehash(String storedHash) {
+        try {
+            String[] parts = storedHash.split("\\$", -1);
+
+            if (parts.length != 4) {
+                return true;
+            }
+
+            int storedCost = Integer.parseInt(parts[2]);
+
+            return storedCost != getBCryptCost();
+
+        } catch (RuntimeException e) {
+            return true;
+        }
+    }
+
     private void wipeArray(char[] array) {
         if (array != null) {
             Arrays.fill(array, '\0');
@@ -367,7 +469,11 @@ public class PasswordHasher {
     }
 
     public void cleanupPlayer(UUID playerUuid) {
-        if (playerUuid != null) {
+        if (playerUuid == null) {
+            return;
+        }
+
+        synchronized (hashingLock) {
             playerCooldowns.remove(playerUuid);
         }
     }

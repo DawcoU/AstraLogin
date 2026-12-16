@@ -92,7 +92,7 @@ messages:
       ban: "&c¡Demasiados intentos fallidos de inicio de sesión! Has sido baneado por &6%time%"
     multiaccount: "&c¡Se ha alcanzado el límite de cuentas para esta dirección IP!"
     ip-spam: "&c¡Demasiados intentos de conexión desde tu dirección IP! Estarás bloqueado durante &6%time%"
-    suspicious-ip-alert: "&c¡Actividad sospechosa detectada! El jugador &4%target% &cse unió desde una dirección IP desconocida:&6%ip%"
+    suspicious-ip-alert: "&c¡Actividad sospechosa detectada! El jugador &4%target% &cse unió desde una dirección IP desconocida: &6%ip%"
 
     reminders:
       no-2fa-no-pin:
@@ -211,9 +211,9 @@ messages:
 
   # --- Autenticación de dos factores 2FA ---
   twofactor:
-    required: "&eIntroduce el código de la aplicación: &6/2fa <código>"
+    required: "&eIngrese el código de autenticación: &6/2fa <código>"
     usage: "&cUso correcto: &6/2fa <setup, unsetup, código>"
-    setup-method-usage: "&cUso correcto: &6/2fa setup <totp, mail>"
+    setup-method-usage: "&cUso correcto: &6/2fa setup <totp, mail, discord>"
     already-enabled: "&c¡La protección 2FA ya está activada!"
     not-enabled: "&c¡La protección 2FA no está activada!"
     not-needed: "&c¡No necesitas introducir un código 2FA en este momento!"
@@ -226,15 +226,33 @@ messages:
 
     setup:
       instructions:
-        - "&7&m-------------------------"
-        - "&6&l2FA - Configuración TOTP"
-        - "&eClave: &f%secret%"
-        - "&eIntroduce el código en la app, luego: &6/2fa <código>"
-        - "&7&m-------------------------"
+        qr-code:
+          text: "&e[Haz clic para abrir el código QR]"
+          hover: "&aAbrir el código QR en el navegador"
+        secret:
+          hover: "&aHaz clic para copiar el secreto TOTP: &e%secret%"
+        totp-instruction:
+          - "&7&m-------------------------"
+          - "&6&l2FA - Configuración TOTP"
+          - "&eClave secreta: &f&n%secret%"
+          - "&eIntroduce el código en tu aplicación y luego escribe: &6/2fa <código>"
+          - "&7&m-------------------------"
+        mail-instruction:
+          - "&7&m-------------------------"
+          - "&6&l2FA - Configuración MAIL"
+          - "&eSe ha enviado un código de verificación a: &f%email%"
+          - "&eIntrodúcelo usando: &6/2fa <código>"
+          - "&7&m-------------------------"
+        discord-instruction:
+          - "&7&m-------------------------"
+          - "&6&l2FA - Configuración DISCORD"
+          - "&eSe ha enviado un código de verificación a tu cuenta de Discord."
+          - "&eIntrodúcelo usando: &6/2fa <código>"
+          - "&7&m-------------------------"
       backup-codes:
         - "&eCódigos de respaldo:"
         - "&7- &f%codes%"
-        - "&6¡Usa uno de ellos si pierdes el acceso a la aplicación!"
+        - "&6¡Utiliza uno de estos códigos si pierdes el acceso a tu aplicación de autenticación!"
         - "&7&m-------------------------"
 
     mail:
@@ -243,18 +261,24 @@ messages:
       send-failed: "&c¡Error al enviar el código al correo electrónico!"
       save-failed: "&cNo se pudo guardar la configuración de MAIL 2FA."
       code-expired: "&c¡El código de correo ha expirado o se ha superado el límite de intentos!"
-      setup-instructions:
-        - "&7&m-------------------------"
-        - "&6&l2FA - Configuración MAIL"
-        - "&eEl código ha sido enviado a: &f%email%"
-        - "&eIntrodúcelo usando: &6/2fa <código>"
-        - "&7&m-------------------------"
       setup-code-sent: "&aEl código de verificación ha sido enviado a &f%email%"
+
+    discord:
+      success: "&a¡Cuenta vinculada con éxito a Discord! &e(ID: %discord_id%)"
+      bot-offline: "&cEl bot de Discord no está disponible actualmente"
+      not-linked: "&cPrimero vincula tu cuenta de Discord usando &6/discord link"
+      setup-code-sent: "&a¡El código de verificación ha sido enviado a Discord!"
+      send-failed: "&c¡No se pudo enviar el mensaje en Discord!"
+      save-failed: "&c¡No se pudo guardar la configuración de Discord 2FA!"
+      code-expired: "&c¡El código de Discord ha expirado! Inténtalo de nuevo"
+      unsetup-code-sent: "&a¡Código enviado a Discord! Escríbelo para desactivar el 2FA"
+      unsetup-required: "&c¡Primero solicita un código de verificación de Discord!"
 
     login:
       code-expired: "&cEl código de inicio de sesión ha caducado. Usa &6/2fa &cpara solicitar uno nuevo."
-      code-pending: "&eEl código de inicio de sesión ya ha sido enviado. ¡Revisa tu correo!"
-      code-sent: "&aEl código de inicio de sesión ha sido enviado a &f%email%"
+      code-sent: "&aEl código de verificación ha sido enviado a su buzón de correo"
+      code-sent-discord: "&aEl código de inicio de sesión ha sido enviado a tu Discord."
+      code-pending-discord: "&eEl código de inicio de sesión ya ha sido enviado. ¡Revisa tus mensajes privados en Discord!"
 
     unsetup:
       instructions: "&cPara desactivar 2FA, introduce este código: &6/2fa unsetup <código>"
@@ -270,15 +294,38 @@ messages:
     set-success: "&aDirección de correo configurada con éxito: &f%email%"
     already-set: "&c¡La dirección de correo ya está configurada!"
     not-set: "&c¡No tienes una dirección de correo configurada!"
-    mail-2fa-active: "&cDesactiva primero la protección MAIL 2FA."
+    2fa-active: "&cDesactiva primero la protección MAIL 2FA."
     setup-active: "&c¡No puedes cambiar el correo durante la configuración de 2FA!"
     deleted: "&a¡Dirección de correo eliminada con éxito!"
-    deleted-mail-disabled: "&aCorreo electrónico eliminado y protección MAIL 2FA desactivada."
 
     delete:
       confirm: "&c¿Estás seguro de que deseas eliminar el correo &6%email%&c?"
       button: "&4&l[BORRAR]"
       hover: "&aHaz clic para eliminar el correo: &e%email%"
+
+
+  # --- Discord ---
+  discord:
+    link:
+      usage: "&cUso correcto: &6/discord <link, unlink>"
+      bot-offline: "&cEl bot de Discord no está disponible actualmente"
+      already-linked: "&c¡Tu cuenta de Minecraft ya tiene una cuenta de Discord vinculada!"
+      cooldown: "&c¡Debes esperar &6%time% &cantes de generar un nuevo código de vinculación!"
+      setup-failed: "&c¡No se pudo generar el código de vinculación!"
+      started: "&aCódigo de vinculación generado: &e%code%"
+      instructions:
+        - "&7Abre el perfil del bot de Discord"
+        - "&7Envía el siguiente comando al bot:"
+        - "&e&n/link %code%"
+      command:
+        hover: "&a¡Haz clic para copiar el comando &e%command% &aal portapapeles!"
+        profile:
+          text: "&b&nHaz clic aquí para abrir el perfil del bot"
+          hover: "&aAbrir el perfil del bot en el navegador"
+    unlink:
+      not-linked: "&c¡Tu cuenta de Minecraft no está vinculada a Discord!"
+      2fa-enabled: "&c¡No puedes desvincular Discord mientras la Autenticación de Dos Factores (2FA) por Discord esté activada! Desactiva el 2FA primero"
+      success: "&a¡Cuenta de Discord desvinculada de tu cuenta de Minecraft!"
 
 
   # --- Comando /account y logout ---
@@ -333,7 +380,7 @@ messages:
 
     player-same: "&c¡Los apodos del jugador viejo y nuevo son idénticos!"
 
-    players-online: "&c¡El jugador &6%old% &co &6%new% &cestá conectado! &4Ambos deben estar desconectados durante la migraciónpara evitar daños en los datos."
+    players-online: "&c¡El jugador &6%old% &co &6%new% &cestá conectado! &4Ambos deben estar desconectados durante la migración para evitar daños en los datos."
 
     confirm: "&c¡Esta acción es &4&nIRREVERSIBLE&c!"
     button: "&6&l[TRANSFERIR]"

@@ -27,15 +27,11 @@ public class CaptchaManager {
         this.plugin = plugin;
     }
 
-    public void flagForCaptcha(UUID uuid) {
-        flaggedPlayers.add(uuid);
-    }
+    public void flagForCaptcha(UUID uuid) { flaggedPlayers.add(uuid); }
 
     public void removeFlagged(UUID uuid) { flaggedPlayers.remove(uuid); }
 
-    public boolean isFlagged(UUID uuid) {
-        return flaggedPlayers.contains(uuid);
-    }
+    public boolean isFlagged(UUID uuid) { return flaggedPlayers.contains(uuid); }
 
     /**
      * Sprawdza, czy gracz potrzebuje captchy (z uwzględnieniem flagi, wymuszenia oraz automatycznego interwału).

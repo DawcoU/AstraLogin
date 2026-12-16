@@ -16,7 +16,7 @@ public class IpSecurityMigration implements ConfigMigrationStep {
     @Override
     public boolean needsMigration(FileConfiguration config) {
         ConfigurationSection ipSecurity =
-                config.getConfigurationSection("ip-security");
+                config.getConfigurationSection("security.ip-security");
 
         return ipSecurity != null
                 && ipSecurity.contains("ip-check-octets");
@@ -25,7 +25,7 @@ public class IpSecurityMigration implements ConfigMigrationStep {
     @Override
     public boolean migrate(FileConfiguration config) {
         ConfigurationSection ipSecurity =
-                config.getConfigurationSection("ip-security");
+                config.getConfigurationSection("security.ip-security");
 
         if (ipSecurity == null
                 || !ipSecurity.contains("ip-check-octets")) {

@@ -23,11 +23,11 @@ public class SecurityReminderTask {
     public synchronized void start() {
         stop();
 
-        if (!plugin.getConfig().getBoolean("security.reminders.enabled", true)) {
+        if (!plugin.getConfig().getBoolean("security.security-reminder.enabled", true)) {
             return;
         }
 
-        String rawTime = plugin.getConfig().getString("security.reminders.interval", "24 hours");
+        String rawTime = plugin.getConfig().getString("security.security-reminder.interval", "24 hours");
         long intervalMillis = TimeUtils.parseTime(rawTime, 86400000L);
 
         this.currentTask = plugin.getSchedulerManager().runSyncRepeating(task -> {

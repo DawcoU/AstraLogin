@@ -88,7 +88,7 @@ public final class EmailCommand implements CommandExecutor, TabCompleter {
     private boolean setEmail(Player player, UUID uuid, String email) {
         // Never allow changing the destination while MAIL 2FA protects the account.
         if (twoFactorManager.has2FA(uuid) && twoFactorManager.getMethod(uuid) == TwoFactorMethod.MAIL) {
-            player.sendMessage(plugin.getLanguageManager().getWithPrefix("mail.mail-2fa-active"));
+            player.sendMessage(plugin.getLanguageManager().getWithPrefix("mail.2fa-active"));
             plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
             return true;
         }
@@ -119,6 +119,13 @@ public final class EmailCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
+        // Blokada usunięcia e-maila, gdy 2FA jest ustawione na MAIL
+        if (twoFactorManager.has2FA(uuid) && twoFactorManager.getMethod(uuid) == TwoFactorMethod.MAIL) {
+            player.sendMessage(plugin.getLanguageManager().getWithPrefix("mail.2fa-active"));
+            plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
+            return true;
+        }
+
         if (isVerificationPending(uuid)) {
             player.sendMessage(plugin.getLanguageManager().getWithPrefix("mail.setup-active"));
             plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
@@ -145,18 +152,9 @@ public final class EmailCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        boolean mailTwoFactorActive = twoFactorManager.has2FA(uuid)
-                && twoFactorManager.getMethod(uuid) == TwoFactorMethod.MAIL;
-
-        // TwoFactorManager automatically disables MAIL 2FA when deleting the email address while TOTP stays enabled.
         twoFactorManager.getEmailManager().deleteEmailAddress(uuid);
 
-        if (mailTwoFactorActive) {
-            player.sendMessage(plugin.getLanguageManager().getWithPrefix("mail.deleted-mail-disabled"));
-        } else {
-            player.sendMessage(plugin.getLanguageManager().getWithPrefix("mail.deleted"));
-        }
-
+        player.sendMessage(plugin.getLanguageManager().getWithPrefix("mail.deleted"));
         plugin.getSoundManager().playSound(player, SoundManager.SoundType.SUCCESS);
         plugin.getLogManager().log("Player " + player.getName() + " deleted their email address");
         return true;
@@ -168,7 +166,8 @@ public final class EmailCommand implements CommandExecutor, TabCompleter {
 
     private boolean isVerificationPending(UUID uuid) {
         return twoFactorManager.getTotpManager().isSetupActive(uuid)
-                || twoFactorManager.getEmailManager().hasPendingCode(uuid);
+                || twoFactorManager.getEmailManager().hasPendingCode(uuid)
+                || twoFactorManager.getDiscordManager().hasPendingCode(uuid);
     }
 
     // --------------------------------------------------
@@ -177,7 +176,7 @@ public final class EmailCommand implements CommandExecutor, TabCompleter {
 
     @Override
     public List<String> onTabComplete(@NonNull CommandSender sender, Command command, @NonNull String alias, String[] args) {
-        if (!command.getName().equalsIgnoreCase("email") || !command.getName().equalsIgnoreCase("mail")) {
+        if (!command.getName().equalsIgnoreCase("email") && !command.getName().equalsIgnoreCase("mail")) {
             return null;
         }
 

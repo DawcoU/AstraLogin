@@ -57,6 +57,7 @@ public class InventoryManager {
         boolean saveGamemode = plugin.getConfig().getBoolean("features.inventory.save-gamemode", true);
         if (saveGamemode) {
             playerDataManager.set(uuid, "player.gamemode", p.getGameMode().name());
+            p.setGameMode(GameMode.SURVIVAL);
         }
 
         // Czyszczenie ekwipunku

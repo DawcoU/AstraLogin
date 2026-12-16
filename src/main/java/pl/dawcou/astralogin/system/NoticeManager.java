@@ -4,6 +4,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 import pl.dawcou.astralogin.AstraLogin;
+import pl.dawcou.astralogin.system.utils.BuildInfo;
 import pl.dawcou.astralogin.system.utils.TimeUtils;
 
 public class NoticeManager {
@@ -49,6 +50,7 @@ public class NoticeManager {
         String forgotCmd, forgotSyntax;
         String tfaCmd, tfaSyntax;
         String mailCmd, mailSyntax;
+        String discordCmd, discordSyntax;
 
         // Zmienne dla komend i parametrów admina
         String adminCmds;
@@ -68,311 +70,270 @@ public class NoticeManager {
         String reset2faCmd, reset2faSyntax;
         String ipListCmd;
 
-        switch (lang) {
-            case "pl":
-                helpTitle = "AstraLogin System Pomocy";
-                versionLabel = "Wersja:";
-                authorLabel = "Autor:";
-                playerCmds = "Komendy Gracza:";
-
-                regCmd = "/register";
-                regSyntax = "<pass> <repeat>";
-
-                loginCmd = "/login";
-                loginSyntax = "<pass>";
-
-                logoutCmd = "/logout";
-
-                changePassCmd = "/changepass";
-                changePassSyntax = "<old> <new> <repeat>";
-
-                pinCmd = "/pin";
-                pinSyntax = "<set> <PIN/Auto>";
-
-                forgotCmd = "/forgotpass";
-                forgotSyntax = "<PIN>";
-
-                tfaCmd = "/2fa";
-                tfaSyntax = "setup <totp/mail> | unsetup | code";
-
-                mailCmd = "/mail";
-                mailSyntax = "<set <mail>/del>";
-
-                adminCmds = "Komendy Administracji:";
-
-                accountCmd = "/account";
-                accountSyntax = "<player>";
-
-                listCmd = "/accountslist";
-
-                resetPassCmd = "/resetpassword";
-                resetPassSyntax = "<player>";
-
-                resetIpCmd = "/resetip";
-                resetIpSyntax = "<player>";
-
-                resetPinCmd = "/resetpin";
-                resetPinSyntax = "<player>";
-
-                resetEmailCmd = "/zresetujmail";
-                resetEmailSyntax = "<gracz>";
-
-                resetAccountCmd = "/resetaccount";
-                resetAccountSyntax = "<player>";
-
-                moveCmd = "/moveaccount";
-                moveSyntax = "<old> <new>";
-
-                spawnCmd = "/loginspawn";
-                spawnSyntax = "<setspawn/delspawn> <type>";
-
-                ipManagerCmd = "/ipmanager";
-                ipManagerSyntax = "<info/unban/bypass/unbypass> <player>";
-
-                ipTrustCmd = "/iptrust";
-                ipTrustSyntax = "<info/set/reset> <IP> <score>";
-
-                reloadCmd = "/astralogin";
-                reloadSyntax = "reload";
-
-                updateCmd = "/astralogin";
-                updateSyntax = "update";
-
-                reset2faCmd = "/reset2fa";
-                reset2faSyntax = "<gracz>";
-
-                ipListCmd = "/iplist";
-                break;
-
-            case "de":
-                helpTitle = "AstraLogin Hilfesystem";
-                versionLabel = "Version:";
-                authorLabel = "Autor:";
-                playerCmds = "Spieler-Befehle:";
-
-                regCmd = "/register";
-                regSyntax = "<passwort> <wiederholen>";
-
-                loginCmd = "/login";
-                loginSyntax = "<passwort>";
-
-                logoutCmd = "/logout";
-
-                changePassCmd = "/changepass";
-                changePassSyntax = "<altes> <neues> <wiederholen>";
-
-                pinCmd = "/pin";
-                pinSyntax = "<setzen> <PIN/Auto>";
-
-                forgotCmd = "/forgotpass";
-                forgotSyntax = "<PIN>";
-
-                tfaCmd = "/2fa";
-                tfaSyntax = "setup <totp/mail> | entfernen | code";
-
-                mailCmd = "/mail";
-                mailSyntax = "<setzen <mail>/entfernen>";
-
-                adminCmds = "Admin-Befehle:";
-
-                accountCmd = "/account";
-                accountSyntax = "<spieler>";
-
-                listCmd = "/accountslist";
-
-                resetPassCmd = "/resetpassword";
-                resetPassSyntax = "<spieler>";
-
-                resetIpCmd = "/resetip";
-                resetIpSyntax = "<spieler>";
-
-                resetPinCmd = "/resetpin";
-                resetPinSyntax = "<spieler>";
-
-                resetEmailCmd = "/resetmail";
-                resetEmailSyntax = "<spieler>";
-
-                resetAccountCmd = "/resetaccount";
-                resetAccountSyntax = "<spieler>";
-
-                moveCmd = "/moveaccount";
-                moveSyntax = "<alt> <neu>";
-
-                spawnCmd = "/loginspawn";
-                spawnSyntax = "<setzen/entfernen> <typ>";
-
-                ipManagerCmd = "/ipmanager";
-                ipManagerSyntax = "<info/entbannen/umgehung/unumgehung> <spieler>";
-
-                ipTrustCmd = "/iptrust";
-                ipTrustSyntax = "<info/setzen/zurücksetzen> <IP> <punkte>";
-
-                reloadCmd = "/astralogin";
-                reloadSyntax = "reload";
-
-                updateCmd = "/astralogin";
-                updateSyntax = "update";
-
-                reset2faCmd = "/reset2fa";
-                reset2faSyntax = "<spieler>";
-
-                ipListCmd = "/iplist";
-                break;
-
-            case "es":
-                helpTitle = "AstraLogin Sistema de Ayuda";
-                versionLabel = "Versión:";
-                authorLabel = "Autor:";
-                playerCmds = "Comandos de Jugador:";
-
-                regCmd = "/register";
-                regSyntax = "<contraseña> <repetir>";
-
-                loginCmd = "/login";
-                loginSyntax = "<contraseña>";
-
-                logoutCmd = "/logout";
-
-                changePassCmd = "/changepass";
-                changePassSyntax = "<anterior> <nueva> <repetir>";
-
-                pinCmd = "/pin";
-                pinSyntax = "<establecer> <PIN/Auto>";
-
-                forgotCmd = "/forgotpass";
-                forgotSyntax = "<PIN>";
-
-                tfaCmd = "/2fa";
-                tfaSyntax = "setup <totp/mail> | eliminar | código";
-
-                mailCmd = "/mail";
-                mailSyntax = "<establecer <mail>/eliminar>";
-
-                adminCmds = "Comandos de Administración:";
-
-                accountCmd = "/account";
-                accountSyntax = "<jugador>";
-
-                listCmd = "/accountslist";
-
-                resetPassCmd = "/resetpassword";
-                resetPassSyntax = "<jugador>";
-
-                resetIpCmd = "/resetip";
-                resetIpSyntax = "<jugador>";
-
-                resetPinCmd = "/resetpin";
-                resetPinSyntax = "<jugador>";
-
-                resetEmailCmd = "/resetmail";
-                resetEmailSyntax = "<jugador>";
-
-                resetAccountCmd = "/resetaccount";
-                resetAccountSyntax = "<jugador>";
-
-                moveCmd = "/moveaccount";
-                moveSyntax = "<anterior> <nuevo>";
-
-                spawnCmd = "/loginspawn";
-                spawnSyntax = "<establecer/eliminar> <tipo>";
-
-                ipManagerCmd = "/ipmanager";
-                ipManagerSyntax = "<info/desbanear/excepción/quitarexcepción> <jugador>";
-
-                ipTrustCmd = "/iptrust";
-                ipTrustSyntax = "<info/establecer/restablecer> <IP> <puntuación>";
-
-                reloadCmd = "/astralogin";
-                reloadSyntax = "reload";
-
-                updateCmd = "/astralogin";
-                updateSyntax = "update";
-
-                reset2faCmd = "/reset2fa";
-                reset2faSyntax = "<jugador>";
-
-                ipListCmd = "/iplist";
-                break;
-
-            default:
-                helpTitle = "AstraLogin Help System";
-                versionLabel = "Version:";
-                authorLabel = "Author:";
-                playerCmds = "Player Commands:";
-
-                regCmd = "/register";
-                regSyntax = "<pass> <repeat>";
-
-                loginCmd = "/login";
-                loginSyntax = "<pass>";
-
-                logoutCmd = "/logout";
-
-                changePassCmd = "/changepass";
-                changePassSyntax = "<old> <new> <repeat>";
-
-                pinCmd = "/pin";
-                pinSyntax = "<set> <PIN/Auto>";
-
-                forgotCmd = "/forgotpass";
-                forgotSyntax = "<PIN>";
-
-                tfaCmd = "/2fa";
-                tfaSyntax = "setup <totp/mail> | unsetup | code";
-
-                mailCmd = "/mail";
-                mailSyntax = "<set <mail>/del>";
-
-                adminCmds = "Admin Commands:";
-
-                accountCmd = "/account";
-                accountSyntax = "<player>";
-
-                listCmd = "/accountslist";
-
-                resetPassCmd = "/resetpassword";
-                resetPassSyntax = "<player>";
-
-                resetIpCmd = "/resetip";
-                resetIpSyntax = "<player>";
-
-                resetPinCmd = "/resetpin";
-                resetPinSyntax = "<player>";
-
-                resetEmailCmd = "/resetmail";
-                resetEmailSyntax = "<player>";
-
-                resetAccountCmd = "/resetaccount";
-                resetAccountSyntax = "<player>";
-
-                moveCmd = "/moveaccount";
-                moveSyntax = "<old> <new>";
-
-                spawnCmd = "/loginspawn";
-                spawnSyntax = "<setspawn/delspawn> <type>";
-
-                ipManagerCmd = "/ipmanager";
-                ipManagerSyntax = "<info/unban/bypass/unbypass> <player>";
-
-                ipTrustCmd = "/iptrust";
-                ipTrustSyntax = "<info/set/reset> <IP> <score>";
-
-                reloadCmd = "/astralogin";
-                reloadSyntax = "reload";
-
-                updateCmd = "/astralogin";
-                updateSyntax = "update";
-
-                reset2faCmd = "/reset2fa";
-                reset2faSyntax = "<player>";
-
-                ipListCmd = "/iplist";
-                break;
-        }
+        String[] messages = switch (lang) {
+            case "pl" -> new String[]{
+                    "AstraLogin System Pomocy",
+                    "Wersja:",
+                    "Autor:",
+                    "Komendy Gracza:",
+                    "/register",
+                    "<pass> <repeat>",
+                    "/login",
+                    "<pass>",
+                    "/logout",
+                    "/changepass",
+                    "<old> <new> <repeat>",
+                    "/pin",
+                    "<set> <PIN/Auto>",
+                    "/forgotpass",
+                    "<PIN>",
+                    "/2fa",
+                    "setup <totp/mail> | unsetup | code",
+                    "/mail",
+                    "<set <mail>/del>",
+                    "/discord",
+                    "<link>/unlink>",
+                    "Komendy Administracji:",
+                    "/account",
+                    "<player>",
+                    "/accountslist",
+                    "/resetpassword",
+                    "<player>",
+                    "/resetip",
+                    "<player>",
+                    "/resetpin",
+                    "<player>",
+                    "/zresetujmail",
+                    "<gracz>",
+                    "/resetaccount",
+                    "<player>",
+                    "/moveaccount",
+                    "<old> <new>",
+                    "/loginspawn",
+                    "<setspawn/delspawn> <type>",
+                    "/ipmanager",
+                    "<info/unban/bypass/unbypass> <player>",
+                    "/iptrust",
+                    "<info/set/reset> <IP> <score>",
+                    "/astralogin",
+                    "reload",
+                    "/astralogin",
+                    "update",
+                    "/reset2fa",
+                    "<gracz>",
+                    "/iplist"
+            };
+            case "de" -> new String[]{
+                    "AstraLogin Hilfesystem",
+                    "Version:",
+                    "Autor:",
+                    "Spieler-Befehle:",
+                    "/register",
+                    "<passwort> <wiederholen>",
+                    "/login",
+                    "<passwort>",
+                    "/logout",
+                    "/changepass",
+                    "<altes> <neues> <wiederholen>",
+                    "/pin",
+                    "<setzen> <PIN/Auto>",
+                    "/forgotpass",
+                    "<PIN>",
+                    "/2fa",
+                    "setup <totp/mail> | entfernen | code",
+                    "/mail",
+                    "<setzen <mail>/entfernen>",
+                    "/discord",
+                    "<link>/unlink>",
+                    "Admin-Befehle:",
+                    "/account",
+                    "<spieler>",
+                    "/accountslist",
+                    "/resetpassword",
+                    "<spieler>",
+                    "/resetip",
+                    "<spieler>",
+                    "/resetpin",
+                    "<spieler>",
+                    "/resetmail",
+                    "<spieler>",
+                    "/resetaccount",
+                    "<spieler>",
+                    "/moveaccount",
+                    "<alt> <neu>",
+                    "/loginspawn",
+                    "<setzen/entfernen> <typ>",
+                    "/ipmanager",
+                    "<info/entbannen/umgehung/unumgehung> <spieler>",
+                    "/iptrust",
+                    "<info/setzen/zurücksetzen> <IP> <punkte>",
+                    "/astralogin",
+                    "reload",
+                    "/astralogin",
+                    "update",
+                    "/reset2fa",
+                    "<spieler>",
+                    "/iplist"
+            };
+            case "es" -> new String[]{
+                    "AstraLogin Sistema de Ayuda",
+                    "Versión:",
+                    "Autor:",
+                    "Comandos de Jugador:",
+                    "/register",
+                    "<contraseña> <repetir>",
+                    "/login",
+                    "<contraseña>",
+                    "/logout",
+                    "/changepass",
+                    "<anterior> <nueva> <repetir>",
+                    "/pin",
+                    "<establecer> <PIN/Auto>",
+                    "/forgotpass",
+                    "<PIN>",
+                    "/2fa",
+                    "setup <totp/mail> | eliminar | código",
+                    "/mail",
+                    "<establecer <mail>/eliminar>",
+                    "/discord",
+                    "<link>/unlink>",
+                    "Comandos de Administración:",
+                    "/account",
+                    "<jugador>",
+                    "/accountslist",
+                    "/resetpassword",
+                    "<jugador>",
+                    "/resetip",
+                    "<jugador>",
+                    "/resetpin",
+                    "<jugador>",
+                    "/resetmail",
+                    "<jugador>",
+                    "/resetaccount",
+                    "<jugador>",
+                    "/moveaccount",
+                    "<anterior> <nuevo>",
+                    "/loginspawn",
+                    "<establecer/eliminar> <tipo>",
+                    "/ipmanager",
+                    "<info/desbanear/excepción/quitarexcepción> <jugador>",
+                    "/iptrust",
+                    "<info/establecer/restablecer> <IP> <puntuación>",
+                    "/astralogin",
+                    "reload",
+                    "/astralogin",
+                    "update",
+                    "/reset2fa",
+                    "<jugador>",
+                    "/iplist"
+            };
+            default -> new String[]{
+                    "AstraLogin Help System",
+                    "Version:",
+                    "Author:",
+                    "Player Commands:",
+                    "/register",
+                    "<pass> <repeat>",
+                    "/login",
+                    "<pass>",
+                    "/logout",
+                    "/changepass",
+                    "<old> <new> <repeat>",
+                    "/pin",
+                    "<set> <PIN/Auto>",
+                    "/forgotpass",
+                    "<PIN>",
+                    "/2fa",
+                    "setup <totp/mail> | unsetup | code",
+                    "/mail",
+                    "<set <mail>/del>",
+                    "/discord",
+                    "<link>/unlink>",
+                    "Admin Commands:",
+                    "/account",
+                    "<player>",
+                    "/accountslist",
+                    "/resetpassword",
+                    "<player>",
+                    "/resetip",
+                    "<player>",
+                    "/resetpin",
+                    "<player>",
+                    "/resetmail",
+                    "<player>",
+                    "/resetaccount",
+                    "<player>",
+                    "/moveaccount",
+                    "<old> <new>",
+                    "/loginspawn",
+                    "<setspawn/delspawn> <type>",
+                    "/ipmanager",
+                    "<info/unban/bypass/unbypass> <player>",
+                    "/iptrust",
+                    "<info/set/reset> <IP> <score>",
+                    "/astralogin",
+                    "reload",
+                    "/astralogin",
+                    "update",
+                    "/reset2fa",
+                    "<player>",
+                    "/iplist"
+            };
+        };
+        helpTitle = messages[0];
+        versionLabel = messages[1];
+        authorLabel = messages[2];
+        playerCmds = messages[3];
+        regCmd = messages[4];
+        regSyntax = messages[5];
+        loginCmd = messages[6];
+        loginSyntax = messages[7];
+        logoutCmd = messages[8];
+        changePassCmd = messages[9];
+        changePassSyntax = messages[10];
+        pinCmd = messages[11];
+        pinSyntax = messages[12];
+        forgotCmd = messages[13];
+        forgotSyntax = messages[14];
+        tfaCmd = messages[15];
+        tfaSyntax = messages[16];
+        mailCmd = messages[17];
+        mailSyntax = messages[18];
+        discordCmd = messages[19];
+        discordSyntax = messages[20];
+        adminCmds = messages[21];
+        accountCmd = messages[22];
+        accountSyntax = messages[23];
+        listCmd = messages[24];
+        resetPassCmd = messages[25];
+        resetPassSyntax = messages[26];
+        resetIpCmd = messages[27];
+        resetIpSyntax = messages[28];
+        resetPinCmd = messages[29];
+        resetPinSyntax = messages[30];
+        resetEmailCmd = messages[31];
+        resetEmailSyntax = messages[32];
+        resetAccountCmd = messages[33];
+        resetAccountSyntax = messages[34];
+        moveCmd = messages[35];
+        moveSyntax = messages[36];
+        spawnCmd = messages[37];
+        spawnSyntax = messages[38];
+        ipManagerCmd = messages[39];
+        ipManagerSyntax = messages[40];
+        ipTrustCmd = messages[41];
+        ipTrustSyntax = messages[42];
+        reloadCmd = messages[43];
+        reloadSyntax = messages[44];
+        updateCmd = messages[45];
+        updateSyntax = messages[46];
+        reset2faCmd = messages[47];
+        reset2faSyntax = messages[48];
+        ipListCmd = messages[49];
 
 
         sender.sendMessage(p + "§b§l=== " + helpTitle + " ===");
-        sender.sendMessage(p + "§7" + versionLabel + " §f" + plugin.getDescription().getVersion() + " §7| " + authorLabel + " §f" + plugin.getAuthor());
+        sender.sendMessage(p + "§7" + versionLabel + " §f" + plugin.getDescription().getVersion() + " §7| Build: §f#" + BuildInfo.getBuildNumber() + " §7| " + authorLabel + " §f" + BuildInfo.getAuthor());
         sender.sendMessage(p + " ");
 
         sender.sendMessage(p + "§e§l" + playerCmds);
@@ -386,6 +347,7 @@ public class NoticeManager {
         sender.sendMessage(p + " §f" + forgotCmd + " " + forgotSyntax);
         sender.sendMessage(p + " §f" + tfaCmd + " " + tfaSyntax);
         sender.sendMessage(p + " §f" + mailCmd + " " + mailSyntax);
+        sender.sendMessage(p + " §f" + discordCmd + " " + discordSyntax);
 
         // Admin commands
         boolean hasAdminCommands =
@@ -670,81 +632,127 @@ public class NoticeManager {
         };
     }
 
-    // --- LOGO STARTOWE I KOŃCOWE ---
+    // --- SZABLON WIADOMOŚCI DISCORD ---
 
-    public void sendStartupLogo() {
-        String v = plugin.getDescription().getVersion();
-        String lang = getLang().toLowerCase();
+    public String getVerificationDiscordContent(String code, long lifetimeMillis) {
+        long seconds = Math.max(1L, lifetimeMillis / 1000L);
+        String formattedTime = TimeUtils.formatTime(seconds);
+        String lang = getLang() == null ? "en" : getLang().toLowerCase();
 
-        String versionLabel;
-        String status;
-        String authorLabel;
-        String statusLabel;
-        String review;
-
-        switch (lang) {
-            case "pl":
-                versionLabel = "   §6Wersja: ";
-                status = "§aWłączony";
-                authorLabel = "   §6Autor: §e";
-                statusLabel = "   §6Status: ";
-                review = "§bPodoba Ci się plugin? Zostaw opinię na Discordzie!";
-                break;
-            case "de":
-                versionLabel = "   §6Version: ";
-                status = "§aAktiviert";
-                authorLabel = "   §6Autor: §e";
-                statusLabel = "   §6Status: ";
-                review = "§bGefällt dir das Plugin? Hinterlasse eine Bewertung auf Discord!";
-                break;
-            case "es":
-                versionLabel = "   §6Versión: ";
-                status = "§aActivado";
-                authorLabel = "   §6Autor: §e";
-                statusLabel = "   §6Estado: ";
-                review = "§b¿Te gusta el plugin? ¡Deja una reseña en Discord!";
-                break;
-            default:
-                versionLabel = "   §6Version: ";
-                status = "§aEnabled";
-                authorLabel = "   §6Author: §e";
-                statusLabel = "   §6Status: ";
-                review = "§bLike the plugin? Leave a review on Discord!";
-                break;
-        }
-
-        String prefix = getConsolePrefix();
-
-        Bukkit.getConsoleSender().sendMessage("");
-        Bukkit.getConsoleSender().sendMessage("§7------------ " + prefix + " §7------------");
-        Bukkit.getConsoleSender().sendMessage(versionLabel + "§ev" + v);
-        Bukkit.getConsoleSender().sendMessage(statusLabel + status);
-        Bukkit.getConsoleSender().sendMessage(authorLabel + plugin.getAuthor());
-        Bukkit.getConsoleSender().sendMessage("");
-        Bukkit.getConsoleSender().sendMessage(review);
-        Bukkit.getConsoleSender().sendMessage("§7-------------------------------------------");
-        Bukkit.getConsoleSender().sendMessage("");
+        return switch (lang) {
+            case "pl" -> "**AstraLogin - Dwuetapowa Weryfikacja**\n\n"
+                    + "Twój kod weryfikacyjny:\n"
+                    + "```" + code + "```\n"
+                    + "Kod jest ważny przez " + formattedTime + ".\n"
+                    + "Nie udostępniaj tego kodu nikomu.";
+            case "de" -> "**AstraLogin - Zwei-Faktor-Authentifizierung**\n\n"
+                    + "Dein Verifizierungscode:\n"
+                    + "```" + code + "```\n"
+                    + "Der Code ist " + formattedTime + " gültig.\n"
+                    + "Teile diesen Code mit niemandem.";
+            case "es" -> "**AstraLogin - Autenticación de Dos Factores**\n\n"
+                    + "Tu código de verificación:\n"
+                    + "```" + code + "```\n"
+                    + "El código es válido durante " + formattedTime + ".\n"
+                    + "No compartas este código con nadie.";
+            default -> "**AstraLogin - Two-Factor Authentication**\n\n"
+                    + "Your verification code is:\n"
+                    + "```" + code + "```\n"
+                    + "This code is valid for " + formattedTime + ".\n"
+                    + "Do not share this code with anyone.";
+        };
     }
 
-    public void sendShutdownLogo() {
+    // --- SZABLONY WIADOMOŚCI BOTA DISCORD ---
+
+    public String getDiscordLinkInvalidCode() {
+        return switch (getLang().toLowerCase()) {
+            case "pl" -> "Nieprawidłowy kod parowania.";
+            case "de" -> "Ungültiger Verknüpfungscode.";
+            case "es" -> "Código de vinculación inválido.";
+            default -> "Invalid pairing code.";
+        };
+    }
+
+    public String getDiscordLinkNoSession() {
+        return switch (getLang().toLowerCase()) {
+            case "pl" -> "Brak aktywnej sesji parowania. Wygeneruj kod w grze.";
+            case "de" -> "Keine aktive Verknüpfungssitzung. Generiere einen Code im Spiel.";
+            case "es" -> "No hay una sesión de vinculación activa. Genera un código en el juego.";
+            default -> "No active pairing session. Generate a code in-game.";
+        };
+    }
+
+    public String getDiscordLinkExpired() {
+        return switch (getLang().toLowerCase()) {
+            case "pl" -> "Ten kod parowania wygasł.";
+            case "de" -> "Dieser Verknüpfungscode ist abgelaufen.";
+            case "es" -> "Este código de vinculación ha caducado.";
+            default -> "This pairing code has expired.";
+        };
+    }
+
+    public String getDiscordLinkAlreadyLinked() {
+        return switch (getLang().toLowerCase()) {
+            case "pl" -> "To konto Minecraft ma już przypisane konto Discord.";
+            case "de" -> "Dieses Minecraft-Konto ist bereits mit einem Discord-Konto verknüpft.";
+            case "es" -> "Esta cuenta de Minecraft ya tiene una cuenta de Discord vinculada.";
+            default -> "This Minecraft account already has a linked Discord account.";
+        };
+    }
+
+    public String getDiscordAlreadyLinked() {
+        return switch (getLang().toLowerCase()) {
+            case "pl" -> "To konto Discord jest już przypisane do innego konta Minecraft.";
+            case "de" -> "Dieses Discord-Konto ist bereits mit einem anderen Minecraft-Konto verknüpft.";
+            case "es" -> "Esta cuenta de Discord ya está vinculada a otra cuenta de Minecraft.";
+            default -> "This Discord account is already linked to another Minecraft account.";
+        };
+    }
+
+    public String getDiscordLinkSuccess() {
+        return switch (getLang().toLowerCase()) {
+            case "pl" -> "Twoje konto Discord zostało pomyślnie połączone z AstraLogin.";
+            case "de" -> "Dein Discord-Konto wurde erfolgreich mit AstraLogin verknüpft.";
+            case "es" -> "Tu cuenta de Discord se ha vinculado correctamente a AstraLogin.";
+            default -> "Your Discord account has been successfully linked to AstraLogin.";
+        };
+    }
+
+    // --- WIADOMOŚCI STARTOWE I KOŃCOWE ---
+
+    public void sendStartupMessage() {
+        String v = plugin.getDescription().getVersion();
+        int build = BuildInfo.getBuildNumber();
         String lang = getLang().toLowerCase();
+
         String status;
-        String farewell = switch (lang) {
+        String versionLabel;
+        String authorLabel;
+        String review = switch (lang) {
             case "pl" -> {
-                status = "§cWyłączony";
-                yield "§eDziękujemy, że z nas korzystasz! Do zobaczenia!";
+                status = "§aWłączono";
+                versionLabel = "§6Wersja: ";
+                authorLabel = "§6Autor: §e";
+                yield "§bTryb czuwania aktywowany, czas na nowe logowania! <:)";
             }
             case "de" -> {
-                status = "§cDeaktiviert";
-                yield "§eVielen Dank für die Nutzung! Bis zum nächsten Mal!";
+                status = "§aAktiviert";
+                versionLabel = "§6Version: ";
+                authorLabel = "§6Autor: §e";
+                yield "§bStandby-Modus aktiviert, Zeit für neue Logins! <:)";
             }
             case "es" -> {
-                status = "§cDesactivado";
-                yield "§e¡Gracias por elegirnos! ¡Hasta la próxima!";
+                status = "§aActivado";
+                versionLabel = "§6Versión: ";
+                authorLabel = "§6Autor: §e";
+                yield "§b¡Modo de espera activado, hora de nuevos inicios de sesión! <:)";
             }
             default -> {
-                status = "§cDisabled";
-                yield "§eThanks for choosing us! See you next time!";
+                status = "§aEnabled";
+                versionLabel = "§6Version: ";
+                authorLabel = "§6Author: §e";
+                yield "§bStandby mode activated, time for new logins! <:)";
             }
         };
 
@@ -752,7 +760,52 @@ public class NoticeManager {
 
         Bukkit.getConsoleSender().sendMessage("");
         Bukkit.getConsoleSender().sendMessage("§7------------ " + prefix + " §7------------");
-        Bukkit.getConsoleSender().sendMessage("§6   Status: " + status + " §7- " + farewell);
+        Bukkit.getConsoleSender().sendMessage(versionLabel + "§ev" + v + " §8(Build #" + build + ")");
+        Bukkit.getConsoleSender().sendMessage(status);
+        Bukkit.getConsoleSender().sendMessage(authorLabel + BuildInfo.getAuthor());
+        Bukkit.getConsoleSender().sendMessage("");
+        Bukkit.getConsoleSender().sendMessage(review);
+        Bukkit.getConsoleSender().sendMessage("§7-------------------------------------------");
+        Bukkit.getConsoleSender().sendMessage("");
+    }
+
+    public void sendShutdownMessage() {
+        String v = plugin.getDescription().getVersion();
+        int build = BuildInfo.getBuildNumber();
+        String lang = getLang().toLowerCase();
+
+        String status;
+        String versionLabel;
+        String farewell = switch (lang) {
+            case "pl" -> {
+                status = "§cWyłączono";
+                versionLabel = "§6Wersja: ";
+                yield "§eTryb czuwania dezaktywowany <:( Do następnego logowania!";
+            }
+            case "de" -> {
+                status = "§cDeaktiviert";
+                versionLabel = "§6Version: ";
+                yield "§eStandby-Modus deaktiviert <:( Bis zum nächsten Login!";
+            }
+            case "es" -> {
+                status = "§cDesactivado";
+                versionLabel = "§6Versión: ";
+                yield "§eModo de espera desactivado <:( ¡Hasta el próximo inicio de sesión!";
+            }
+            default -> {
+                status = "§cDisabled";
+                versionLabel = "§6Version: ";
+                yield "§eStandby mode deactivated <:( Until the next login!";
+            }
+        };
+
+        String prefix = getConsolePrefix();
+
+        Bukkit.getConsoleSender().sendMessage("");
+        Bukkit.getConsoleSender().sendMessage("§7------------ " + prefix + " §7------------");
+        Bukkit.getConsoleSender().sendMessage(versionLabel + "§ev" + v + " §8(Build #" + build + ")");
+        Bukkit.getConsoleSender().sendMessage(status);
+        Bukkit.getConsoleSender().sendMessage(farewell);
         Bukkit.getConsoleSender().sendMessage("§7-------------------------------------------");
         Bukkit.getConsoleSender().sendMessage("");
     }
@@ -779,32 +832,36 @@ public class NoticeManager {
         String stableInfo;
         String download;
 
-        switch (lang) {
-            case "pl":
-                devTitle = "§bUżywasz eksperymentalnej wersji: §fv";
-                warning = "§cUżywaj tylko dla testów! Kod jest w fazie rozwoju!";
-                stableInfo = "§eNajnowsza stabilna wersja AstraLogin: §fv";
-                download = "§aPobierz: ";
-                break;
-            case "de":
-                devTitle = "§bDu verwendest eine experimentelle Version: §fv";
-                warning = "§cNur für Testzwecke verwenden! Der Code befindet sich in der Entwicklung!";
-                stableInfo = "§eNeueste stabile AstraLogin-Version: §fv";
-                download = "§aHerunterladen: ";
-                break;
-            case "es":
-                devTitle = "§bEstás usando una versión experimental: §fv";
-                warning = "§c¡Usa solo para pruebas! ¡El código está en desarrollo!";
-                stableInfo = "§eÚltima versión estable de AstraLogin: §fv";
-                download = "§aDescargar: ";
-                break;
-            default:
-                devTitle = "§bYou are using an experimental version: §fv";
-                warning = "§cUse only for testing! The code is in development!";
-                stableInfo = "§eLatest stable AstraLogin version: §fv";
-                download = "§aDownload: ";
-                break;
-        }
+        String[] messages = switch (lang) {
+            case "pl" -> new String[]{
+                    "§bUżywasz eksperymentalnej wersji: §fv",
+                    "§cUżywaj tylko dla testów! Kod jest w fazie rozwoju!",
+                    "§eNajnowsza stabilna wersja AstraLogin: §fv",
+                    "§aPobierz: "
+            };
+            case "de" -> new String[]{
+                    "§bDu verwendest eine experimentelle Version: §fv",
+                    "§cNur für Testzwecke verwenden! Der Code befindet sich in der Entwicklung!",
+                    "§eNeueste stabile AstraLogin-Version: §fv",
+                    "§aHerunterladen: "
+            };
+            case "es" -> new String[]{
+                    "§bEstás usando una versión experimental: §fv",
+                    "§c¡Usa solo para pruebas! ¡El código está en desarrollo!",
+                    "§eÚltima versión estable de AstraLogin: §fv",
+                    "§aDescargar: "
+            };
+            default -> new String[]{
+                    "§bYou are using an experimental version: §fv",
+                    "§cUse only for testing! The code is in development!",
+                    "§eLatest stable AstraLogin version: §fv",
+                    "§aDownload: "
+            };
+        };
+        devTitle = messages[0];
+        warning = messages[1];
+        stableInfo = messages[2];
+        download = messages[3];
 
         String prefix = getPrefix(target);
 
@@ -824,28 +881,31 @@ public class NoticeManager {
         String info;
         String download;
 
-        switch (lang) {
-            case "pl":
-                title = "§6[Pre-Release] §eDostępna jest wersja testowa: §b" + version;
-                info = "§cUwaga: Wersja wyłącznie do celów testowych! Może zawierać błędy.";
-                download = "§aPobierz: ";
-                break;
-            case "de":
-                title = "§6[Pre-Release] §eTestversion verfügbar: §b" + version;
-                info = "§cHinweis: Nur für Testzwecke! Kann Fehler enthalten.";
-                download = "§aHerunterladen: ";
-                break;
-            case "es":
-                title = "§6[Pre-Release] §eVersión de prueba disponible: §b" + version;
-                info = "§cAviso: ¡Solo para fines de prueba! Puede contener errores.";
-                download = "§aDescargar: ";
-                break;
-            default:
-                title = "§6[Pre-Release] §eTest version available: §b" + version;
-                info = "§cNotice: For testing purposes only! May contain bugs.";
-                download = "§aDownload: ";
-                break;
-        }
+        String[] messages = switch (lang) {
+            case "pl" -> new String[]{
+                    "§6[Pre-Release] §eDostępna jest wersja testowa: §b" + version,
+                    "§cUwaga: Wersja wyłącznie do celów testowych! Może zawierać błędy.",
+                    "§aPobierz: "
+            };
+            case "de" -> new String[]{
+                    "§6[Pre-Release] §eTestversion verfügbar: §b" + version,
+                    "§cHinweis: Nur für Testzwecke! Kann Fehler enthalten.",
+                    "§aHerunterladen: "
+            };
+            case "es" -> new String[]{
+                    "§6[Pre-Release] §eVersión de prueba disponible: §b" + version,
+                    "§cAviso: ¡Solo para fines de prueba! Puede contener errores.",
+                    "§aDescargar: "
+            };
+            default -> new String[]{
+                    "§6[Pre-Release] §eTest version available: §b" + version,
+                    "§cNotice: For testing purposes only! May contain bugs.",
+                    "§aDownload: "
+            };
+        };
+        title = messages[0];
+        info = messages[1];
+        download = messages[2];
 
         String prefix = getPrefix(target);
 
@@ -867,31 +927,31 @@ public class NoticeManager {
         String publicInfo;
         String download;
 
-        switch (lang) {
-            case "pl":
-                devTitle = "§bUżywasz nowszej wersji: §fv";
-                publicInfo = "§eNajnowsza publiczna wersja AstraLogin to: §fv";
-                download = "§aPobierz: ";
-                break;
-
-            case "de":
-                devTitle = "§bSie verwenden eine neuere Version: §fv";
-                publicInfo = "§eDie neueste öffentliche Version von AstraLogin ist: §fv";
-                download = "§aHerunterladen: ";
-                break;
-
-            case "es":
-                devTitle = "§bEstás utilizando una versión más reciente: §fv";
-                publicInfo = "§eLa última versión pública de AstraLogin es: §fv";
-                download = "§aDescargar: ";
-                break;
-
-            default:
-                devTitle = "§bYou are using a newer version: §fv";
-                publicInfo = "§eThe latest public version of AstraLogin is: §fv";
-                download = "§aDownload: ";
-                break;
-        }
+        String[] messages = switch (lang) {
+            case "pl" -> new String[]{
+                    "§bUżywasz nowszej wersji: §fv",
+                    "§eNajnowsza publiczna wersja AstraLogin to: §fv",
+                    "§aPobierz: "
+            };
+            case "de" -> new String[]{
+                    "§bSie verwenden eine neuere Version: §fv",
+                    "§eDie neueste öffentliche Version von AstraLogin ist: §fv",
+                    "§aHerunterladen: "
+            };
+            case "es" -> new String[]{
+                    "§bEstás utilizando una versión más reciente: §fv",
+                    "§eLa última versión pública de AstraLogin es: §fv",
+                    "§aDescargar: "
+            };
+            default -> new String[]{
+                    "§bYou are using a newer version: §fv",
+                    "§eThe latest public version of AstraLogin is: §fv",
+                    "§aDownload: "
+            };
+        };
+        devTitle = messages[0];
+        publicInfo = messages[1];
+        download = messages[2];
 
         String prefix = getPrefix(target);
 
@@ -915,28 +975,31 @@ public class NoticeManager {
         String info;
         String download;
 
-        switch (lang) {
-            case "pl":
-                title = "§aDostępna jest stabilna wersja AstraLogin: §f";
-                info = "§7Zalecana aktualizacja z wersji testowej.";
-                download = "§aPobierz: ";
-                break;
-            case "de":
-                title = "§aEine stabile AstraLogin-Version ist verfügbar: §f";
-                info = "§7Ein Update von der Testversion wird empfohlen.";
-                download = "§aHerunterladen: ";
-                break;
-            case "es":
-                title = "§aYa está disponible una versión estable de AstraLogin: §f";
-                info = "§7Se recomienda actualizar desde la versión de prueba.";
-                download = "§aDescargar: ";
-                break;
-            default:
-                title = "§aA stable AstraLogin release is available: §f";
-                info = "§7Updating from the test version is recommended.";
-                download = "§aDownload: ";
-                break;
-        }
+        String[] messages = switch (lang) {
+            case "pl" -> new String[]{
+                    "§aDostępna jest stabilna wersja AstraLogin: §f",
+                    "§7Zalecana aktualizacja z wersji testowej.",
+                    "§aPobierz: "
+            };
+            case "de" -> new String[]{
+                    "§aEine stabile AstraLogin-Version ist verfügbar: §f",
+                    "§7Ein Update von der Testversion wird empfohlen.",
+                    "§aHerunterladen: "
+            };
+            case "es" -> new String[]{
+                    "§aYa está disponible una versión estable de AstraLogin: §f",
+                    "§7Se recomienda actualizar desde la versión de prueba.",
+                    "§aDescargar: "
+            };
+            default -> new String[]{
+                    "§aA stable AstraLogin release is available: §f",
+                    "§7Updating from the test version is recommended.",
+                    "§aDownload: "
+            };
+        };
+        title = messages[0];
+        info = messages[1];
+        download = messages[2];
 
         String prefix = getPrefix(target);
 

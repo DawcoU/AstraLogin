@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'pl.dawcou'
-version = '4.8.0-beta1'
+version = '4.8.0-rc1'
 
 repositories {
     mavenCentral()
@@ -28,13 +28,11 @@ dependencies {
     // Log4j
     compileOnly 'org.apache.logging.log4j:log4j-api:2.26.1'
     compileOnly 'org.apache.logging.log4j:log4j-core:2.26.1'
-
-    // LOKALNE JAR-Y z folderu /libs
-    // compileOnly fileTree(dir: 'libs', include: ['*.jar'])
+    implementation 'org.apache.logging.log4j:log4j-slf4j2-impl:2.26.1'
 
     // Biblioteka ProtocolLib i PacketEvents
     compileOnly 'net.dmulloy2:ProtocolLib:5.4.0'
-    compileOnly 'com.github.retrooper:packetevents-spigot:2.14.0'
+    compileOnly 'com.github.retrooper:packetevents-spigot:2.15.1'
 
     // Biblioteki do hashowania
     implementation 'org.mindrot:jbcrypt:0.4'
@@ -43,9 +41,16 @@ dependencies {
     // Biblioteka bStats
     implementation 'org.bstats:bstats-bukkit:3.2.1'
 
-    // Biblioteki 2FA
+    // Biblioteki do obsługi 2FA
     implementation 'com.warrenstrange:googleauth:1.5.0'
     implementation 'org.eclipse.angus:jakarta.mail:2.0.5'
+    implementation('net.dv8tion:JDA:6.7.0') {
+        // Nie używamy funkcji audio
+        exclude group: 'club.minnced', module: 'opus-java'
+
+        // Nie używamy szyfrowania audio
+        exclude group: 'com.google.crypto.tink', module: 'tink'
+    }
 
     // Kyori Adventure API oraz Minidown/Legacy text (dla pełnego wsparcia komponentów)
     implementation 'net.kyori:adventure-platform-bukkit:4.4.1'
@@ -61,7 +66,44 @@ java {
     }
 }
 
+def buildNumberFile = file('src/main/resources/build.properties')
+
+tasks.register('incrementBuildNumber') {
+    group = 'build'
+    description = 'Increments the plugin build number.'
+
+    inputs.file(buildNumberFile)
+
+    doLast {
+        def properties = new Properties()
+
+        buildNumberFile.withInputStream {
+            properties.load(it)
+        }
+
+        int buildNumber = properties.getProperty('build', '1000').toInteger() + 1
+
+        properties.setProperty('build', buildNumber.toString())
+
+        def buildDate = java.time.LocalDateTime.now().format(
+                java.time.format.DateTimeFormatter.ofPattern('yyyy-MM-dd HH:mm:ss')
+        )
+
+        def content = """\
+# AstraLogin Build Information
+# Build date: ${buildDate}
+build=${buildNumber}
+"""
+
+        buildNumberFile.setText(content, 'UTF-8')
+
+        println "Building AstraLogin #${buildNumber} (${buildDate})"
+    }
+}
+
 tasks.named('processResources', ProcessResources).configure {
+    dependsOn tasks.named('incrementBuildNumber')
+
     filteringCharset = 'UTF-8'
 
     def pluginVersion = project.version.toString()
@@ -76,11 +118,29 @@ shadowJar {
 
     // Relokacje bibliotek
     relocate 'com.warrenstrange.googleauth', 'pl.dawcou.astralogin.libs.googleauth'
-    relocate 'org.eclipse.angus:jakarta.mail', 'pl.dawcou.astralogin.libs.jakartamail'
     relocate 'org.bstats', 'pl.dawcou.astralogin.libs.bstats'
     relocate 'net.kyori', 'pl.dawcou.astralogin.libs.kyori'
     relocate 'org.mindrot.jbcrypt', 'pl.dawcou.astralogin.libs.jbcrypt'
     relocate 'org.bouncycastle', 'pl.dawcou.astralogin.libs.bouncycastle'
+
+    // --- Odchudzanie JDA ---
+
+    relocate 'net.dv8tion', 'pl.dawcou.astralogin.libs.jda'
+    relocate 'okhttp3', 'pl.dawcou.astralogin.libs.okhttp3'
+    relocate 'okio', 'pl.dawcou.astralogin.libs.okio'
+    relocate 'com.fasterxml.jackson', 'pl.dawcou.astralogin.libs.jackson'
+    relocate 'com.neovisionaries.ws.client', 'pl.dawcou.astralogin.libs.websocket'
+
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    mergeServiceFiles()
+    minimize {
+        exclude(dependency('org.apache.logging.log4j:log4j-slf4j2-impl:.*'))
+        exclude(dependency('com.neovisionaries:nv-websocket-client:2.14'))
+        exclude(dependency('org.eclipse.angus:jakarta.mail:.*'))
+        exclude(dependency('net.dv8tion:JDA:.*'))
+    }
+
+    // --- Odchudzanie JDA ---
 
     // Wyrzucenie zbędnego balastu
     exclude 'org/bouncycastle/math/**'

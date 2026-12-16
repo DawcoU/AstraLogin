@@ -5,11 +5,9 @@ import pl.dawcou.astralogin.data.PlayerDataManager;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.UUID;
 
-//--------------------------------------------------
-// Menedżer kont gracza wykorzystujący PlayerDataManager
-//--------------------------------------------------
 public class AccountManager {
 
     private final AstraLogin plugin;
@@ -26,16 +24,32 @@ public class AccountManager {
         playerDataManager.set(uuid, "account.registered-at", now);
         playerDataManager.set(uuid, "account.last-login-at", now);
 
-        plugin.getGlobalDataManager().set("usermap.names." + name.toLowerCase(), name);
-        plugin.getGlobalDataManager().set("usermap.uuids." + name.toLowerCase(), uuid.toString());
+        plugin.getGlobalDataManager().set("usermap.names." + name.toLowerCase(Locale.ROOT), name);
+        plugin.getGlobalDataManager().set("usermap.uuids." + name.toLowerCase(Locale.ROOT), uuid.toString());
     }
 
     public void recordLogin(UUID uuid, String name) {
+        String previousName = playerDataManager.getString(uuid, "account.name");
+        String newNameKey = name.toLowerCase(Locale.ROOT);
+
+        if (previousName != null && !previousName.equalsIgnoreCase(name)) {
+            String previousNameKey = previousName.toLowerCase(Locale.ROOT);
+
+            String mappedUUID = plugin.getGlobalDataManager()
+                    .getString("usermap.uuids." + previousNameKey);
+
+            // Nie usuwamy wpisu, jeśli nazwa należy już do innego UUID.
+            if (uuid.toString().equalsIgnoreCase(mappedUUID)) {
+                plugin.getGlobalDataManager().remove("usermap.names." + previousNameKey);
+                plugin.getGlobalDataManager().remove("usermap.uuids." + previousNameKey);
+            }
+        }
+
         playerDataManager.set(uuid, "account.name", name);
         playerDataManager.set(uuid, "account.last-login-at", getCurrentDateTime());
 
-        plugin.getGlobalDataManager().set("usermap.names." + name.toLowerCase(), name);
-        plugin.getGlobalDataManager().set("usermap.uuids." + name.toLowerCase(), uuid.toString());
+        plugin.getGlobalDataManager().set("usermap.names." + newNameKey, name);
+        plugin.getGlobalDataManager().set("usermap.uuids." + newNameKey, uuid.toString());
     }
 
     public long getLastSecurityReminderTime(UUID uuid) {
@@ -50,7 +64,7 @@ public class AccountManager {
         String name = playerDataManager.getString(uuid, "account.name");
 
         if (name != null && !name.isEmpty()) {
-            String lowerName = name.toLowerCase();
+            String lowerName = name.toLowerCase(Locale.ROOT);
             plugin.getGlobalDataManager().remove("usermap.names." + lowerName);
             plugin.getGlobalDataManager().remove("usermap.uuids." + lowerName);
         }
@@ -67,7 +81,7 @@ public class AccountManager {
         if (inputName == null || inputName.isEmpty()) {
             return null;
         }
-        return plugin.getGlobalDataManager().getString("usermap.names." + inputName.toLowerCase());
+        return plugin.getGlobalDataManager().getString("usermap.names." + inputName.toLowerCase(Locale.ROOT));
     }
 
     //--------------------------------------------------
@@ -78,7 +92,7 @@ public class AccountManager {
             return null;
         }
 
-        String rawUuid = plugin.getGlobalDataManager().getString("usermap.uuids." + username.toLowerCase());
+        String rawUuid = plugin.getGlobalDataManager().getString("usermap.uuids." + username.toLowerCase(Locale.ROOT));
         if (rawUuid == null || rawUuid.isEmpty()) {
             return null;
         }

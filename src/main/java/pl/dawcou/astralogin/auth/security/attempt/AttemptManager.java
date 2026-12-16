@@ -1,8 +1,12 @@
 package pl.dawcou.astralogin.auth.security.attempt;
 
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
 import pl.dawcou.astralogin.AstraLogin;
 import pl.dawcou.astralogin.auth.security.captcha.mode.gui.GuiCaptchaHandler;
+import pl.dawcou.astralogin.system.events.AccountDeleteEvent;
+import pl.dawcou.astralogin.system.events.AccountMigrationEvent;
 import pl.dawcou.astralogin.system.utils.TimeUtils;
 import pl.dawcou.astralogin.system.utils.TimedCache;
 
@@ -11,7 +15,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-public class AttemptManager {
+public class AttemptManager implements Listener {
 
     private final Map<UUID, Integer> attempts = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> captchaAttempts = new ConcurrentHashMap<>();
@@ -23,6 +27,40 @@ public class AttemptManager {
 
     public AttemptManager(AstraLogin plugin) {
         this.plugin = plugin;
+    }
+
+    @EventHandler
+    public void onAccountDelete(AccountDeleteEvent event) {
+        UUID uuid = event.getUuid();
+
+        clearAttempts(uuid);
+        clearCaptchaAttempts(uuid);
+    }
+
+    @EventHandler
+    public void onAccountMigration(AccountMigrationEvent event) {
+        UUID oldUUID = event.getOldUUID();
+        UUID newUUID = event.getNewUUID();
+
+        Integer attemptsCount = attempts.remove(oldUUID);
+        if (attemptsCount != null) {
+            attempts.merge(newUUID, attemptsCount, Integer::sum);
+        }
+
+        Long attemptsTimestamp = attemptsTime.remove(oldUUID);
+        if (attemptsTimestamp != null) {
+            attemptsTime.put(newUUID, attemptsTimestamp);
+        }
+
+        Integer captchaCount = captchaAttempts.remove(oldUUID);
+        if (captchaCount != null) {
+            captchaAttempts.merge(newUUID, captchaCount, Integer::sum);
+        }
+
+        Long captchaTimestamp = captchaAttemptsTime.remove(oldUUID);
+        if (captchaTimestamp != null) {
+            captchaAttemptsTime.put(newUUID, captchaTimestamp);
+        }
     }
 
     public void addTrial(Player p, AttemptType type) {

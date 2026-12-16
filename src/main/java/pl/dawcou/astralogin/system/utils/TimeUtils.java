@@ -34,17 +34,17 @@ public class TimeUtils {
         long minutes = (totalSeconds % 3600) / 60;
         long seconds = totalSeconds % 60;
 
-        // Gdy są godziny: 1h 5m 20s / 1h 0m 5s
+        StringBuilder sb = new StringBuilder();
         if (hours > 0) {
-            return hours + "h " + minutes + "m " + seconds + "s";
+            sb.append(hours).append("h ");
         }
-
-        // Gdy są minuty: 5m 20s / 5m 0s
         if (minutes > 0) {
-            return minutes + "m " + seconds + "s";
+            sb.append(minutes).append("m ");
+        }
+        if (seconds > 0) {
+            sb.append(seconds).append("s");
         }
 
-        // Same sekundy: 5s
-        return seconds + "s";
+        return sb.toString().trim();
     }
 }

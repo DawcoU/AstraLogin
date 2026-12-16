@@ -18,6 +18,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 import java.util.logging.Level;
 
 public class AutoUpdater {
@@ -50,11 +51,13 @@ public class AutoUpdater {
                                 + projectId + "/version";
 
                 HttpClient client = HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofSeconds(10))
                         .followRedirects(HttpClient.Redirect.NORMAL)
                         .build();
 
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(urlStr))
+                        .timeout(Duration.ofSeconds(15))
                         .header("User-Agent", "AstraLogin-AutoUpdater")
                         .GET()
                         .build();
@@ -173,6 +176,7 @@ public class AutoUpdater {
                 File destination = new File(updateDir, filename);
 
                 HttpRequest downloadRequest = HttpRequest.newBuilder()
+                        .timeout(Duration.ofSeconds(15))
                         .uri(URI.create(downloadUrl))
                         .header("User-Agent", "AstraLogin-AutoUpdater")
                         .GET()

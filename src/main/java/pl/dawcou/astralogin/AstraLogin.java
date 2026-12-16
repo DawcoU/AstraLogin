@@ -1,6 +1,7 @@
 package pl.dawcou.astralogin;
 
 import net.kyori.adventure.platform.bukkit.BukkitAudiences;
+import org.apache.logging.log4j.core.LoggerContext;
 import org.bstats.bukkit.Metrics;
 import org.bukkit.Bukkit;
 import org.bukkit.command.*;
@@ -10,7 +11,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import pl.dawcou.astralogin.api.AstraLoginAPI;
 import pl.dawcou.astralogin.api.AstraLoginAPIImpl;
-import pl.dawcou.astralogin.auth.EmailSender;
+import pl.dawcou.astralogin.auth.mail.EmailSender;
 import pl.dawcou.astralogin.auth.LoginSystem;
 import pl.dawcou.astralogin.auth.security.BackendManager;
 import pl.dawcou.astralogin.auth.security.captcha.mode.chat.ChatCaptchaListeners;
@@ -29,6 +30,7 @@ import pl.dawcou.astralogin.auth.password.PasswordManager;
 import pl.dawcou.astralogin.auth.security.premium.PremiumManager;
 import pl.dawcou.astralogin.auth.security.ip.IPTrustManager;
 import pl.dawcou.astralogin.commands.account.*;
+import pl.dawcou.astralogin.commands.discord.DiscordCommand;
 import pl.dawcou.astralogin.commands.email.EmailCommand;
 import pl.dawcou.astralogin.commands.email.ResetEmailCommand;
 import pl.dawcou.astralogin.commands.ip.ResetIPCommand;
@@ -52,7 +54,7 @@ import pl.dawcou.astralogin.logging.LogFilter;
 import pl.dawcou.astralogin.logging.LogManager;
 import pl.dawcou.astralogin.auth.security.attempt.AttemptManager;
 import pl.dawcou.astralogin.auth.security.ip.IPManager;
-import pl.dawcou.astralogin.modules.punishments.PunishmentModuleLoader;
+import pl.dawcou.astralogin.modules.punishments.PunishmentModule;
 import pl.dawcou.astralogin.system.LanguageManager;
 import pl.dawcou.astralogin.system.NoticeManager;
 import pl.dawcou.astralogin.system.SchedulerManager;
@@ -76,7 +78,7 @@ public class AstraLogin extends JavaPlugin implements Listener {
     // PREFIXY
     // ----------------------------------------------------------------------------------------------------
     public static final String PREFIX = "<gradient:#0055FF:#33CCFF:#33CCFF:#33CCFF:#0055FF>[AstraLogin]</gradient>";
-    public static final String PREFIX2 = ("§9[§bAstraLogin§9]");
+    public static final String PREFIX2 = "§9[§bAstraLogin§9]";
 
     // ----------------------------------------------------------------------------------------------------
     // POLA GLOWNE I KONFIGURACYJNE
@@ -85,6 +87,7 @@ public class AstraLogin extends JavaPlugin implements Listener {
     private static AstraLogin instance;
     private BukkitAudiences adventure;
     private KeyPair keyPair;
+    private LogFilter logFilter;
     private DataEncryptionManager encryptionManager;
 
     private boolean debugEnabled;
@@ -97,7 +100,7 @@ public class AstraLogin extends JavaPlugin implements Listener {
     private PlayerDataManager playerDataManager;
     private GlobalDataManager globalDataManager;
 
-    private PunishmentModuleLoader punishmentModuleLoader;
+    private PunishmentModule punishmentModule;
     private BackendManager backendManager;
 
     private SchedulerManager schedulerManager;
@@ -159,6 +162,7 @@ public class AstraLogin extends JavaPlugin implements Listener {
 
     public GlobalDataManager getGlobalDataManager() { return globalDataManager; }
 
+    public PunishmentModule getPunishmentModule() { return punishmentModule;}
     public BackendManager getBackendManager() { return backendManager; }
 
     public LoginListeners getLoginListeners() { return loginListeners; }
@@ -273,6 +277,10 @@ public class AstraLogin extends JavaPlugin implements Listener {
         // 7. Inicjalizacja logiki i menedżerów
         emailSender = new EmailSender(this);
         twoFactorManager = new TwoFactorManager(this);
+
+        // Uruchamianie bota
+        twoFactorManager.getDiscordManager().start();
+
         accountManager = new AccountManager(this, playerDataManager);
         inventoryManager = new InventoryManager(this, playerDataManager);
         spawnManager = new SpawnManager(this, playerDataManager, globalDataManager);
@@ -310,15 +318,18 @@ public class AstraLogin extends JavaPlugin implements Listener {
 
         // --- FILTRACJA LOGÓW (UKRYWANIE HASEŁ) ---
         try {
-            org.apache.logging.log4j.core.Logger rootLogger = (org.apache.logging.log4j.core.Logger) org.apache.logging.log4j.LogManager.getRootLogger();
-            rootLogger.addFilter(new LogFilter(this));
+            logFilter = new LogFilter(this);
+
+            LoggerContext context = LoggerContext.getContext(false);
+            context.addFilter(logFilter);
+            context.updateLoggers();
 
         } catch (Exception e) {
             noticeManager.sendLoggerError(e);
             e.printStackTrace();
         }
 
-        // --- REJESTRACJA EVENTÓW I KOMEND ---
+        // --- REJESTRACJA EVENTÓW---
         getServer().getPluginManager().registerEvents(loginListeners, this);
         getServer().getPluginManager().registerEvents(technicalListeners, this);
 
@@ -327,6 +338,11 @@ public class AstraLogin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(new ChatCaptchaListeners(this), this);
 
         getServer().getPluginManager().registerEvents(new LoginBlocks(this), this);
+
+        // --- REJESTRACJA EVENTÓW PRYWATNYCH ASTRALOGIN ---
+        getServer().getPluginManager().registerEvents(attemptManager, this);
+        getServer().getPluginManager().registerEvents(ipManager.getIpBanManager(), this);
+        getServer().getPluginManager().registerEvents(seasonalEventManager, this);
 
         // --- KOMENDY ---
         AstraLoginCommand astraLoginCommand = new AstraLoginCommand(this);
@@ -349,6 +365,8 @@ public class AstraLogin extends JavaPlugin implements Listener {
         TwoFactorCommands twoFactorCommands = new TwoFactorCommands(this, twoFactorManager, loginSystem);
 
         EmailCommand emailCommand = new EmailCommand(this, twoFactorManager);
+        DiscordCommand discordCommand = new DiscordCommand(this, twoFactorManager);
+
         ResetEmailCommand resetEmailCommand = new ResetEmailCommand(this, twoFactorManager.getEmailManager());
 
         IPTrustCommand iPTrustCommand = new IPTrustCommand(this, ipTrustManager);
@@ -369,6 +387,7 @@ public class AstraLogin extends JavaPlugin implements Listener {
         registerCommand("wyloguj", logoutCommand);
         registerCommand("2fa", twoFactorCommands, twoFactorCommands);
         registerCommand("mail", emailCommand, emailCommand);
+        registerCommand("discord", discordCommand, discordCommand);
 
         // Komendy administracyjne
         registerCommand("astralogin", astraLoginCommand, astraLoginCommand);
@@ -435,15 +454,15 @@ public class AstraLogin extends JavaPlugin implements Listener {
             globalDataManager.save();
         }
 
-        noticeManager.sendStartupLogo();
+        noticeManager.sendStartupMessage();
 
         // Sprawdzanie aktualizacji
         if (getConfig().getBoolean("settings.update.check-updates", true)) {
             updateChecker.checkForUpdates(Bukkit.getConsoleSender());
         }
 
-        punishmentModuleLoader = new PunishmentModuleLoader(this);
-        punishmentModuleLoader.initialize();
+        punishmentModule = new PunishmentModule(this);
+        punishmentModule.initialize();
 
         // Uruchamianie API
         AstraLoginAPIImpl apiImplementation = new AstraLoginAPIImpl(this);
@@ -485,8 +504,20 @@ public class AstraLogin extends JavaPlugin implements Listener {
             languageManager.printMissingKeys();
         }
 
+        if (logFilter != null) {
+            LoggerContext context = LoggerContext.getContext(false);
+            context.removeFilter(logFilter);
+            context.updateLoggers();
+
+            logFilter = null;
+        }
+
+        if (twoFactorManager != null && twoFactorManager.getDiscordManager() != null) {
+            twoFactorManager.getDiscordManager().shutdown();
+        }
+
         if (noticeManager != null) {
-            noticeManager.sendShutdownLogo();
+            noticeManager.sendShutdownMessage();
         }
     }
 
@@ -516,7 +547,7 @@ public class AstraLogin extends JavaPlugin implements Listener {
         twoFactorManager.reload();
         premiumManager.cleanCache();
 
-        punishmentModuleLoader.reload();
+        punishmentModule.reload();
     }
 
     private void registerCommand(String name, CommandExecutor executor) {
@@ -532,9 +563,5 @@ public class AstraLogin extends JavaPlugin implements Listener {
             cmd.setExecutor(executor);
             cmd.setTabCompleter(completer);
         }
-    }
-
-    public String getAuthor() {
-        return "DawcoU";
     }
 }

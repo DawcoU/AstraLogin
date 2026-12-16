@@ -25,9 +25,6 @@ public class IPManager {
     private int ipv4CheckOctets = 2;
     private int ipv6CheckBlocks = 4;
 
-    // ----------------------------------------------------------------------------------------------------
-    // Constructor
-    // ----------------------------------------------------------------------------------------------------
     public IPManager(AstraLogin plugin, PlayerDataManager playerDataManager, GlobalDataManager globalDataManager) {
         this.plugin = plugin;
         this.playerDataManager = playerDataManager;
@@ -185,10 +182,10 @@ public class IPManager {
     // Configuration Reload
     // ----------------------------------------------------------------------------------------------------
     public void reload() {
-        int v4Octets = plugin.getConfig().getInt("ip-security.verification.ipv4-check-octets", 2);
+        int v4Octets = plugin.getConfig().getInt("security.ip-security.verification.ipv4-check-octets", 2);
         this.ipv4CheckOctets = Math.max(1, Math.min(4, v4Octets));
 
-        int v6Blocks = plugin.getConfig().getInt("ip-security.verification.ipv6-check-blocks", 4);
+        int v6Blocks = plugin.getConfig().getInt("security.ip-security.verification.ipv6-check-blocks", 4);
         this.ipv6CheckBlocks = Math.max(1, Math.min(8, v6Blocks));
 
         ipBanManager.loadBans();

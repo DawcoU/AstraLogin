@@ -42,6 +42,8 @@ commands:
     aliases: [tfa]
   mail:
     aliases: [email]
+  discord:
+    aliases: [dc]
   przenieskonto:
     aliases: [moveaccount]
   spawnlogowania:

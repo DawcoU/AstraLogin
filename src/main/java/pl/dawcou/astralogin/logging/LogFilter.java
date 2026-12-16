@@ -77,12 +77,13 @@ public class LogFilter extends AbstractFilter {
         }
 
         // /2fa unsetup <kod> / /tfa unsetup <kod>
-        if (message.matches("(?i).*(2fa|tfa)\\s+unsetup\\s+\\d+.*")) {
+        // Backup codes mogą zawierać myślnik, np. 1234-5678.
+        if (message.matches("(?i).*(?:2fa|tfa)\\s+unsetup\\s+\\d+(?:-\\d+)?(?:\\s.*)?")) {
             return 2;
         }
 
-        // /2fa <kod> / /tfa <kod> — maskujemy pierwszy argument tylko jeśli jest liczbą
-        if (message.matches("(?i).*(2fa|tfa)\\s+\\d+.*")) {
+        // /2fa <kod> / /tfa <kod>
+        if (message.matches("(?i).*(?:2fa|tfa)\\s+\\d+(?:-\\d+)?(?:\\s.*)?")) {
             return 1;
         }
 

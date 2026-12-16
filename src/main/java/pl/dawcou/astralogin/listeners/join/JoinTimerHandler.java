@@ -44,7 +44,7 @@ public class JoinTimerHandler {
             plugin.getAdventure().player(p).showBossBar(bossBar);
         }
 
-        plugin.getSchedulerManager().runAsyncRepeating(task -> {
+        plugin.getSchedulerManager().runSyncRepeating(task -> {
             if (!p.isOnline() || (loginSystem.isLoggedIn(uuid) && !loginSystem.getTwoFactorSystem().isWaitingFor2FA(uuid))) {
                 hideBossBar(p, bossBar, useBossBar);
                 task.cancel();

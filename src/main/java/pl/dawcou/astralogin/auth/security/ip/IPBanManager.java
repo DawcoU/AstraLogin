@@ -3,22 +3,25 @@ package pl.dawcou.astralogin.auth.security.ip;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
 import pl.dawcou.astralogin.AstraLogin;
 import pl.dawcou.astralogin.auth.security.attempt.AttemptType;
 import pl.dawcou.astralogin.data.GlobalDataManager;
+import pl.dawcou.astralogin.system.events.AccountDeleteEvent;
+import pl.dawcou.astralogin.system.events.AccountMigrationEvent;
 import pl.dawcou.astralogin.system.utils.TimeUtils;
 
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-public class IPBanManager {
+public class IPBanManager implements Listener {
 
     private final AstraLogin plugin;
     private final GlobalDataManager globalDataManager;
 
-    private final Map<String, Integer> ipAttempts = new ConcurrentHashMap<>();
-    private final Map<String, Long> ipAttemptWindows = new ConcurrentHashMap<>();
+    private final Map<String, IPAttemptData> ipAttempts = new ConcurrentHashMap<>();
 
     private final Map<String, Long> ipBans = new ConcurrentHashMap<>();
     private final Map<String, AttemptType> banReasons = new ConcurrentHashMap<>();
@@ -30,6 +33,42 @@ public class IPBanManager {
         this.plugin = plugin;
         this.globalDataManager = globalDataManager;
         loadBans();
+    }
+
+    @EventHandler
+    public void onAccountDelete(AccountDeleteEvent event) {
+        String uuid = event.getUuid().toString();
+
+        ipBypassUuids.remove(uuid);
+        ipBannedUuid.entrySet().removeIf(entry -> entry.getValue().equals(uuid));
+
+        saveBans();
+    }
+
+    @EventHandler
+    public void onAccountMigration(AccountMigrationEvent event) {
+        String oldUUID = event.getOldUUID().toString();
+        String newUUID = event.getNewUUID().toString();
+
+        if (ipBypassUuids.remove(oldUUID)) {
+            ipBypassUuids.add(newUUID);
+        }
+
+        ipBannedUuid.replaceAll((ip, uuid) ->
+                uuid.equals(oldUUID) ? newUUID : uuid
+        );
+
+        saveBans();
+    }
+
+    private static class IPAttemptData {
+        private int attempts;
+        private final long windowStart;
+
+        public IPAttemptData(int attempts, long windowStart) {
+            this.attempts = attempts;
+            this.windowStart = windowStart;
+        }
     }
 
     public boolean isIPBanned(String ip) {
@@ -56,7 +95,6 @@ public class IPBanManager {
 
     public void unbanIP(String ip) {
         ipAttempts.remove(ip);
-        ipAttemptWindows.remove(ip);
         ipBans.remove(ip);
         banReasons.remove(ip);
         ipBannedUuid.remove(ip);
@@ -81,25 +119,20 @@ public class IPBanManager {
         long now = System.currentTimeMillis();
         long windowMillis = withinSeconds * 1000L;
 
-        Long windowStart = ipAttemptWindows.get(ip);
+        IPAttemptData data = ipAttempts.compute(ip, (key, current) -> {
+            if (current == null || now - current.windowStart >= windowMillis) {
+                return new IPAttemptData(1, now);
+            }
 
-        // Brak aktywnego okna albo poprzednie okno wygasło
-        if (windowStart == null || now - windowStart >= windowMillis) {
-            ipAttemptWindows.put(ip, now);
-            ipAttempts.put(ip, 1);
-            return;
-        }
+            current.attempts++;
+            return current;
+        });
 
-        int current = ipAttempts.getOrDefault(ip, 0) + 1;
-        ipAttempts.put(ip, current);
-
-        if (current >= max) {
+        if (data.attempts >= max) {
             long banMillis = TimeUtils.parseTime(timeStr, 600000L);
 
             banIPWithMillis(ip, banMillis, AttemptType.SPAM, uuid);
-
             ipAttempts.remove(ip);
-            ipAttemptWindows.remove(ip);
 
             plugin.getIpTrustManager().changeTrustScore(
                     ip,

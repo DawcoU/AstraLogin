@@ -1,5 +1,4 @@
-
-package pl.dawcou.astralogin.auth;
+package pl.dawcou.astralogin.auth.mail;
 
 import jakarta.mail.Authenticator;
 import jakarta.mail.Message;

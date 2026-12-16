@@ -81,7 +81,7 @@ public class QuitHandler {
             twoFactorManager.invalidateSetup(uuid);
         }
         if (premiumManager != null) {
-            premiumManager.removeAuthenticatedPlayer(uuid);;
+            premiumManager.removeAuthenticatedPlayer(uuid);
         }
         if (passwordManager != null) {
             passwordManager.getPasswordHasher().cleanupPlayer(uuid);

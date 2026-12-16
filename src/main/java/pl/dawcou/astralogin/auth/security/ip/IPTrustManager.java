@@ -166,12 +166,12 @@ public class IPTrustManager {
         );
 
         captchaSuccessPoints = getTrustPoints(
-                "security.ip-trust.points.security.captcha.success",
+                "security.ip-trust.points.captcha.success",
                 true
         );
 
         captchaFailedPoints = getTrustPoints(
-                "security.ip-trust.points.security.captcha.failed",
+                "security.ip-trust.points.captcha.failed",
                 false
         );
 

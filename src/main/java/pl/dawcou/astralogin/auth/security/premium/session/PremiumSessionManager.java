@@ -39,7 +39,5 @@ public class PremiumSessionManager {
         return sessions.containsKey(channel);
     }
 
-    private record PremiumSession(String username, byte[] verifyToken) {
-
-    }
+    private record PremiumSession(String username, byte[] verifyToken) {}
 }

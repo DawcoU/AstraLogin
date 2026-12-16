@@ -3,7 +3,11 @@ package pl.dawcou.astralogin.system.seasonal;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
 import pl.dawcou.astralogin.AstraLogin;
+import pl.dawcou.astralogin.system.events.AccountDeleteEvent;
+import pl.dawcou.astralogin.system.events.AccountMigrationEvent;
 import pl.dawcou.astralogin.system.seasonal.events.ChristmasEvent;
 import pl.dawcou.astralogin.system.seasonal.events.HalloweenEvent;
 import pl.dawcou.astralogin.system.utils.TimeUtils;
@@ -18,7 +22,7 @@ import java.util.concurrent.ThreadLocalRandom;
 // ---------------------------------------------------------------- //
 // SeasonalEventManager - Handles date checking and event collisions
 // ---------------------------------------------------------------- //
-public class SeasonalEventManager {
+public class SeasonalEventManager implements Listener {
 
     private final AstraLogin plugin;
     private SeasonalEvent activeEvent;
@@ -28,6 +32,20 @@ public class SeasonalEventManager {
     public SeasonalEventManager(AstraLogin plugin) {
         this.plugin = plugin;
         loadEvents();
+    }
+
+    @EventHandler
+    public void onAccountDelete(AccountDeleteEvent event) {
+        lastMessageTime.remove(event.getUuid());
+    }
+
+    @EventHandler
+    public void onAccountMigration(AccountMigrationEvent event) {
+        Long timestamp = lastMessageTime.remove(event.getOldUUID());
+
+        if (timestamp != null) {
+            lastMessageTime.put(event.getNewUUID(), timestamp);
+        }
     }
 
     public void loadEvents() {

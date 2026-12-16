@@ -19,11 +19,11 @@ import pl.dawcou.astralogin.system.SoundManager;
 import pl.dawcou.astralogin.system.utils.TimeUtils;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 public class LoginSystem implements CommandExecutor, TabCompleter {
@@ -31,7 +31,7 @@ public class LoginSystem implements CommandExecutor, TabCompleter {
     private final AstraLogin plugin;
     private final TwoFactorSystem twoFactorSystem;
 
-    private final Set<UUID> loggedIn = new HashSet<>();
+    private final Set<UUID> loggedIn = ConcurrentHashMap.newKeySet();
 
     public LoginSystem(AstraLogin plugin) {
         this.plugin = plugin;
@@ -183,11 +183,8 @@ public class LoginSystem implements CommandExecutor, TabCompleter {
 
             switch (result.status()) {
                 case SUCCESS:
-                    plugin.getPasswordManager().savePassword(uuid, result.hash());
-                    plugin.getIPManager().saveIP(uuid, ip);
-
                     plugin.getSchedulerManager().runSync(() ->
-                            completeRegistration(p, uuid, playerName, ip)
+                            completeRegistration(p, uuid, playerName, ip, result.hash())
                     );
                     break;
 
@@ -242,21 +239,10 @@ public class LoginSystem implements CommandExecutor, TabCompleter {
         return false;
     }
 
-    private void completeRegistration(Player p, UUID uuid, String playerName, String ip) {
+    private void completeRegistration(
+            Player p, UUID uuid, String playerName, String ip, String hash
+    ) {
         if (!p.isOnline()) {
-            return;
-        }
-
-        plugin.getAccountManager().recordRegister(uuid, playerName);
-
-        if (plugin.getTwoFactorManager().has2FA(uuid)) {
-            twoFactorSystem.requestTwoFactor(p, false);
-
-            plugin.getLogManager().log(
-                    "Player " + p.getName() + " registered, but has active 2FA. Waiting for code..."
-            );
-
-            plugin.getSoundManager().playSound(p, SoundManager.SoundType.SECURITY_REMINDER);
             return;
         }
 
@@ -264,6 +250,15 @@ public class LoginSystem implements CommandExecutor, TabCompleter {
         Bukkit.getPluginManager().callEvent(event);
 
         if (event.isCancelled()) {
+            return;
+        }
+
+        plugin.getPasswordManager().savePassword(uuid, hash);
+        plugin.getIPManager().saveIP(uuid, ip);
+        plugin.getAccountManager().recordRegister(uuid, playerName);
+
+        if (plugin.getTwoFactorManager().has2FA(uuid)) {
+            twoFactorSystem.requestTwoFactor(p, false);
             return;
         }
 
@@ -518,12 +513,7 @@ public class LoginSystem implements CommandExecutor, TabCompleter {
     // ----------------------------------------------------------------
 
     @Override
-    public List<String> onTabComplete(
-            @NonNull CommandSender sender,
-            Command command,
-            @NonNull String alias,
-            String[] args
-    ) {
+    public List<String> onTabComplete(@NonNull CommandSender sender, Command command, @NonNull String alias, String[] args) {
         List<String> hints = new ArrayList<>();
         String cmd = command.getName();
 

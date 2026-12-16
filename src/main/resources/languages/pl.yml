@@ -69,7 +69,7 @@ messages:
     error: "&cWystąpił krytyczny błąd podczas weryfikacji hasła. Zgłoś ten problem administracji!"
     validation:
       invalid-characters: "&cTwoje hasło zawiera niedozwolone znaki! Użyj tylko liter, cyfr i podstawowych znaków"
-      only-letters-forbidden: "&cTwoje hasło nie może składać się z samych liter! Dodaj przynajmniej jedną cyfrę lub znakspecjalny"
+      only-letters-forbidden: "&cTwoje hasło nie może składać się z samych liter! Dodaj przynajmniej jedną cyfrę lub znak specjalny"
       only-digits-forbidden: "&cTwoje hasło nie może składać się z samych cyfr! Dodaj przynajmniej jedną literę lub znak specjalny"
 
 
@@ -211,9 +211,9 @@ messages:
 
   # --- Weryfikacja dwuetapowa 2FA ---
   twofactor:
-    required: "&ePodaj kod z aplikacji: &6/2fa <kod>"
+    required: "&ePodaj kod uwierzytelniający: &6/2fa <kod>"
     usage: "&cPoprawne użycie: &6/2fa <setup, unsetup, kod>"
-    setup-method-usage: "&cPoprawne użycie: &6/2fa setup <totp, mail>"
+    setup-method-usage: "&cPoprawne użycie: &6/2fa setup <totp, mail, discord>"
     already-enabled: "&cMasz już włączone zabezpieczenie 2FA!"
     not-enabled: "&cNie masz włączonego zabezpieczenia 2FA!"
     not-needed: "&cW tej chwili nie musisz podawać kodu 2FA!"
@@ -226,11 +226,29 @@ messages:
 
     setup:
       instructions:
-        - "&7&m-------------------------"
-        - "&6&l2FA - Konfiguracja TOTP"
-        - "&eKlucz: &f%secret%"
-        - "&eWpisz kod w aplikacji, potem: &6/2fa <kod>"
-        - "&7&m-------------------------"
+        qr-code:
+          text: "&e[Kliknij, aby otworzyć kod QR]"
+          hover: "&aOtwórz kod QR w przeglądarce"
+        secret:
+          hover: "&aKliknij, aby skopiować sekret TOTP: &e%secret%"
+        totp-instruction:
+          - "&7&m-------------------------"
+          - "&6&l2FA - Konfiguracja TOTP"
+          - "&eKlucz: &f&n%secret%"
+          - "&eWpisz kod w aplikacji, potem: &6/2fa <kod>"
+          - "&7&m-------------------------"
+        mail-instruction:
+          - "&7&m-------------------------"
+          - "&6&l2FA - Konfiguracja MAIL"
+          - "&eKod został wysłany na: &f%email%"
+          - "&eWpisz go za pomocą: &6/2fa <kod>"
+          - "&7&m-------------------------"
+        discord-instruction:
+          - "&7&m-------------------------"
+          - "&6&l2FA - Konfiguracja DISCORD"
+          - "&eKod został wysłany na Twoje konto Discord."
+          - "&eWpisz go za pomocą: &6/2fa <kod>"
+          - "&7&m-------------------------"
       backup-codes:
         - "&eKody zapasowe:"
         - "&7- &f%codes%"
@@ -243,18 +261,24 @@ messages:
       send-failed: "&cNie udało się wysłać kodu na adres e-mail!"
       save-failed: "&cNie udało się zapisać konfiguracji MAIL 2FA!"
       code-expired: "&cKod e-mail wygasł lub przekroczono limit prób!"
-      setup-instructions:
-        - "&7&m-------------------------"
-        - "&6&l2FA - Konfiguracja MAIL"
-        - "&eKod został wysłany na: &f%email%"
-        - "&eWpisz go za pomocą: &6/2fa <kod>"
-        - "&7&m-------------------------"
       setup-code-sent: "&aKod weryfikacyjny został wysłany na adres &f%email%"
+
+    discord:
+      success: "&aPomyślnie powiązano konto z Discordem! &e(ID: %discord_id%)"
+      bot-offline: "&cBot Discord jest obecnie niedostępny"
+      not-linked: "&cNajpierw połącz konto Discord za pomocą &6/discord link"
+      setup-code-sent: "&aKod weryfikacyjny został wysłany na Discord!"
+      send-failed: "&cNie udało się wysłać wiadomości na Discord!"
+      save-failed: "&cNie udało się zapisać ustawień Discord 2FA!"
+      code-expired: "&cKod Discord wygasł! Spróbuj ponownie"
+      unsetup-code-sent: "&aWysłano kod na Discord! Przepisz go, aby wyłączyć 2FA"
+      unsetup-required: "&cNajpierw poproś o kod weryfikacyjny Discord!"
 
     login:
       code-expired: "&cKod logowania wygasł. Użyj &6/2fa &caby wysłać nowy."
-      code-pending: "&eKod logowania został już wysłany. Sprawdź swoją pocztę!"
-      code-sent: "&aKod logowania został wysłany na adres &f%email%"
+      code-sent: "&aKod weryfikacyjny został wysłany na skrzynkę pocztową"
+      code-sent-discord: "&aKod logowania został wysłany na Twój Discord."
+      code-pending-discord: "&eKod logowania został już wysłany. Sprawdź wiadomości prywatne na Discordzie!"
 
     unsetup:
       instructions: "&cAby wyłączyć 2FA, wpisz kod: &6/2fa unsetup <kod>"
@@ -270,15 +294,38 @@ messages:
     set-success: "&aPomyślnie ustawiono adres e-mail: &f%email%"
     already-set: "&cAdres e-mail jest już ustawiony!"
     not-set: "&cNie masz ustawionego adresu e-mail!"
-    mail-2fa-active: "&cNajpierw wyłącz zabezpieczenie MAIL 2FA!"
+    2fa-active: "&cNie możesz usunąć adresu e-mail, gdy włączone jest uwierzytelnianie dwuskładnikowe (2FA) metodą MAIL! Najpierw wyłącz 2FA"
     setup-active: "&cNie możesz zmienić adresu e-mail podczas konfiguracji 2FA!"
     deleted: "&aPomyślnie usunięto adres e-mail!"
-    deleted-mail-disabled: "&aUsunięto adres e-mail i wyłączono zabezpieczenie MAIL 2FA!"
 
     delete:
       confirm: "&cCzy na pewno chcesz usunąć adres e-mail &6%email%&c?"
       button: "&4&l[USUŃ]"
       hover: "&aKliknij, aby usunąć adres e-mail: &e%email%"
+
+
+  # --- Discord ---
+  discord:
+    link:
+      usage: "&cPoprawne użycie: &6/discord <link, unlink>"
+      bot-offline: "&cBot Discord jest obecnie niedostępny"
+      already-linked: "&cTwoje konto Minecraft ma już połączone konto Discord!"
+      cooldown: "&cMusisz odczekać &6%time% &cprzed ponownym wygenerowaniem kodu parującego!"
+      setup-failed: "&cNie udało się wygenerować kodu parowania!"
+      started: "&aWygenerowano kod parowania: &e%code%"
+      instructions:
+        - "&7Otwórz profil bota Discord"
+        - "&7Wyślij botowi poniższą komendę:"
+        - "&e&n/link %code%"
+      command:
+        hover: "&aKliknij, aby skopiować komendę &e%command% &ado schowka!"
+        profile:
+          text: "&b&nKliknij tutaj, aby otworzyć profil bota"
+          hover: "&aOtwórz profil bota w przeglądarce"
+    unlink:
+      not-linked: "&cTwoje konto Minecraft nie jest powiązane z Discordem!"
+      2fa-enabled: "&cNie możesz odpiąć Discorda, gdy włączone jest uwierzytelnianie dwuskładnikowe (2FA) metodą Discord! Najpierw wyłącz 2FA"
+      success: "&aOdpięto konto Discord od Twojego konta Minecraft!"
 
 
   # --- Komenda /konto i wyloguj ---
@@ -333,7 +380,7 @@ messages:
 
     player-same: "&cGracz stary i nowy jest taki sam!"
 
-    players-online: "&cGracz &6%old% &club &6%new% &cjest online! &4Obaj gracze muszą być offline podczas migracji, aby uniknąćuszkodzenia danych!"
+    players-online: "&cGracz &6%old% &club &6%new% &cjest online! &4Obaj gracze muszą być offline podczas migracji, aby uniknąć uszkodzenia danych!"
 
     confirm: "&cTo działanie jest &4&nNIEODWRACALNE&c!"
     button: "&6&l[PRZENIEŚ]"
@@ -445,11 +492,11 @@ messages:
       - "&6[Halloween] &cSłyszysz te ciche szepty za swoimi &4plecami?"
       - "&6[Halloween] &cNoc dopiero się zaczęła, a Twój &4los &czostał już przypieczętowany..."
     christmas:
-      - "&b[Christmas] &fZa oknem pada śnieg, a magia świąt wypełnia cały &3świat!"
-      - "&b[Christmas] &fNiech ten wyjątkowy czas przyniesie Ci mnóstwo radości i &3szczęścia!"
-      - "&b[Christmas] &fDzwonki już dzwonią, a świąteczna atmosfera dociera nawet do najdalszych zakątków &3serwera!"
-      - "&b[Christmas] &fMikołaj szykuje prezenty, a Ty? Nie zapomnij o świątecznej &3zabawie!"
-      - "&b[Christmas] &fRok powoli dobiega końca... Niech nadchodzący Nowy Rok będzie pełen &3przygód!"
+      - "&b[Boże Narodzenie] &fZa oknem pada śnieg, a magia świąt wypełnia cały &3świat!"
+      - "&b[Boże Narodzenie] &fNiech ten wyjątkowy czas przyniesie Ci mnóstwo radości i &3szczęścia!"
+      - "&b[Boże Narodzenie] &fDzwonki już dzwonią, a świąteczna atmosfera dociera nawet do najdalszych zakątków &3serwera!"
+      - "&b[Boże Narodzenie] &fMikołaj szykuje prezenty, a Ty? Nie zapomnij o świątecznej &3zabawie!"
+      - "&b[Boże Narodzenie] &fRok powoli dobiega końca... Niech nadchodzący Nowy Rok będzie pełen &3przygód!"
 
 
   # --- Aktualizacja systemu ---

@@ -11,6 +11,7 @@ import org.bukkit.entity.Player;
 import org.jspecify.annotations.NonNull;
 import pl.dawcou.astralogin.AstraLogin;
 import pl.dawcou.astralogin.system.SoundManager;
+import pl.dawcou.astralogin.system.events.AccountMigrationEvent;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -128,15 +129,41 @@ public class MoveAccountCommand implements CommandExecutor {
 
         plugin.getSchedulerManager().runAsync(() -> {
             try {
-                plugin.getPlayerDataManager().unloadPlayer(oldUUIDObj);
+                plugin.getPlayerDataManager()
+                        .unloadPlayer(oldUUIDObj)
+                        .thenAccept(success -> {
+                            if (!success) {
+                                plugin.getSchedulerManager().runSync(() ->
+                                        sender.sendMessage(plugin.getLanguageManager()
+                                                .getWithPrefix("account-move.error-migration"))
+                                );
+                                return;
+                            }
 
-                if (!oldPlayerFile.renameTo(newPlayerFile)) {
-                    plugin.getSchedulerManager().runSync(() -> {
-                        sender.sendMessage(plugin.getLanguageManager().getWithPrefix("account-move.error-migration"));
-                        plugin.getSoundManager().playSound(p, SoundManager.SoundType.FAIL);
-                    });
-                    return;
-                }
+                            boolean migrated = oldPlayerFile.renameTo(newPlayerFile);
+
+                            plugin.getSchedulerManager().runSync(() -> {
+                                if (migrated) {
+                                    // Tutaj pozostaw dotychczasową obsługę sukcesu.
+                                } else {
+                                    sender.sendMessage(plugin.getLanguageManager()
+                                            .getWithPrefix("account-move.error-migration"));
+                                }
+                            });
+                        })
+                        .exceptionally(exception -> {
+                            plugin.getLogger().severe(
+                                    "Failed to unload player data before migration: "
+                                            + exception.getMessage()
+                            );
+
+                            plugin.getSchedulerManager().runSync(() ->
+                                    sender.sendMessage(plugin.getLanguageManager()
+                                            .getWithPrefix("account-move.error-migration"))
+                            );
+
+                            return null;
+                        });
 
                 plugin.getPlayerDataManager().set(finalNewUUIDObj, "account.name", newNickname);
 
@@ -147,9 +174,11 @@ public class MoveAccountCommand implements CommandExecutor {
                 plugin.getGlobalDataManager().set("usermap.uuids." + newNickname.toLowerCase(), newUUIDStr);
                 plugin.getGlobalDataManager().save();
 
-                plugin.getSchedulerManager().runSync(plugin::reload);
-
                 plugin.getSchedulerManager().runSync(() -> {
+                    plugin.reload();
+
+                    Bukkit.getPluginManager().callEvent(new AccountMigrationEvent(oldUUIDObj, finalNewUUIDObj));
+
                     sender.sendMessage(plugin.getLanguageManager().getWithPrefix("account-move.success")
                             .replace("%old%", finalOldNickname)
                             .replace("%new%", newNickname));

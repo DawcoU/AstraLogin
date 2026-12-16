@@ -7,9 +7,11 @@ import org.bukkit.entity.Player;
 import pl.dawcou.astralogin.AstraLogin;
 import pl.dawcou.astralogin.api.events.PlayerFailedTwoFactorEvent;
 import pl.dawcou.astralogin.api.events.PlayerTwoFactorSuccessEvent;
+import pl.dawcou.astralogin.auth.mail.EmailSender;
 import pl.dawcou.astralogin.auth.security.attempt.AttemptType;
 import pl.dawcou.astralogin.auth.security.twofactor.TwoFactorManager;
 import pl.dawcou.astralogin.auth.security.twofactor.TwoFactorMethod;
+import pl.dawcou.astralogin.auth.security.twofactor.method.DiscordTwoFactorManager;
 import pl.dawcou.astralogin.auth.security.twofactor.method.EmailTwoFactorManager;
 import pl.dawcou.astralogin.system.SoundManager;
 
@@ -70,6 +72,7 @@ public class TwoFactorSystem {
         }
 
         sendMailLoginCodeIfNeeded(p, uuid);
+        sendDiscordLoginCodeIfNeeded(p, uuid);
     }
 
     private void sendMailLoginCodeIfNeeded(Player p, UUID uuid) {
@@ -94,9 +97,41 @@ public class TwoFactorSystem {
             }
 
             if (success) {
-                p.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.login.code-sent").replace("%email%", email));
+                p.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.login.code-sent"));
             } else {
                 p.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.mail.send-failed"));
+            }
+        });
+    }
+
+    private void sendDiscordLoginCodeIfNeeded(Player p, UUID uuid) {
+        TwoFactorManager twoFactorManager = plugin.getTwoFactorManager();
+
+        if (twoFactorManager == null
+                || twoFactorManager.getMethod(uuid) != TwoFactorMethod.DISCORD) {
+            return;
+        }
+
+        DiscordTwoFactorManager discordManager = twoFactorManager.getDiscordManager();
+
+        if (!discordManager.isConnected() || !discordManager.hasDiscordAccount(uuid)) return;
+
+        if (discordManager.hasPendingCode(uuid)) {
+            p.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.login.code-pending-discord"));
+            return;
+        }
+
+        discordManager.sendVerificationCode(uuid, success -> {
+            if (!p.isOnline() || !isWaitingFor2FA(uuid)) {
+                return;
+            }
+
+            if (success) {
+                p.sendMessage(plugin.getLanguageManager()
+                        .getWithPrefix("twofactor.login.code-sent-discord"));
+            } else {
+                p.sendMessage(plugin.getLanguageManager()
+                        .getWithPrefix("twofactor.discord.send-failed"));
             }
         });
     }

@@ -1,7 +1,9 @@
 package pl.dawcou.astralogin.data;
 
 import com.google.gson.*;
+import org.bukkit.Bukkit;
 import pl.dawcou.astralogin.AstraLogin;
+import pl.dawcou.astralogin.system.events.AccountDeleteEvent;
 import pl.dawcou.astralogin.system.utils.JsonHelper;
 
 import java.io.*;
@@ -33,6 +35,7 @@ public class PlayerDataManager {
     private static class SaveState {
         private final Object lock = new Object();
         private final AtomicLong version = new AtomicLong();
+        private volatile long persistedVersion;
     }
 
     public PlayerDataManager(AstraLogin plugin) {
@@ -53,32 +56,46 @@ public class PlayerDataManager {
     // Metody odczytu danych z pliku JSON
     //--------------------------------------------------
     public String getString(UUID uuid, String key) {
-        return JsonHelper.getString(getOrLoad(uuid), key);
+        SaveState state = getSaveState(uuid);
+        synchronized (state.lock) {
+            return JsonHelper.getString(getOrLoad(uuid), key);
+        }
     }
 
     public boolean getBoolean(UUID uuid, String key, boolean defaultValue) {
-        return JsonHelper.getBoolean(getOrLoad(uuid), key, defaultValue);
+        SaveState state = getSaveState(uuid);
+        synchronized (state.lock) {
+            return JsonHelper.getBoolean(getOrLoad(uuid), key, defaultValue);
+        }
     }
 
     public int getInt(UUID uuid, String key, int defaultValue) {
-        return JsonHelper.getInt(getOrLoad(uuid), key, defaultValue);
+        SaveState state = getSaveState(uuid);
+        synchronized (state.lock) {
+            return JsonHelper.getInt(getOrLoad(uuid), key, defaultValue);
+        }
     }
 
     public long getLong(UUID uuid, String key, long defaultValue) {
-        return JsonHelper.getLong(getOrLoad(uuid), key, defaultValue);
+        SaveState state = getSaveState(uuid);
+        synchronized (state.lock) {
+            return JsonHelper.getLong(getOrLoad(uuid), key, defaultValue);
+        }
     }
 
     public boolean has(UUID uuid, String key) {
-        return JsonHelper.has(getOrLoad(uuid), key);
+        SaveState state = getSaveState(uuid);
+        synchronized (state.lock) {
+            return JsonHelper.has(getOrLoad(uuid), key);
+        }
     }
 
     public JsonElement getElement(UUID uuid, String key) {
-        JsonElement element = JsonHelper.getElementByPath(
-                getOrLoad(uuid),
-                key
-        );
-
-        return element == null ? null : element.deepCopy();
+        SaveState state = getSaveState(uuid);
+        synchronized (state.lock) {
+            JsonElement element = JsonHelper.getElementByPath(getOrLoad(uuid), key);
+            return element == null ? null : element.deepCopy();
+        }
     }
 
     //--------------------------------------------------
@@ -124,7 +141,7 @@ public class PlayerDataManager {
             if (value == null) {
                 removeInternal(root, key);
             } else {
-                putInternal(root, key, value);
+                putInternal(root, key, value.deepCopy());
             }
 
             saveAsyncInternal(uuid, root, state);
@@ -174,8 +191,8 @@ public class PlayerDataManager {
         long version = state.version.incrementAndGet();
 
         if (!plugin.isEnabled()) {
-            if (state.version.get() == version) {
-                saveToFile(uuid, copy);
+            if (state.version.get() == version && saveToFile(uuid, copy)) {
+                state.persistedVersion = version;
             }
             return;
         }
@@ -185,10 +202,14 @@ public class PlayerDataManager {
                 if (state.version.get() != version) {
                     return;
                 }
+
                 if (!cache.containsKey(uuid)) {
                     return;
                 }
-                saveToFile(uuid, copy);
+
+                if (saveToFile(uuid, copy)) {
+                    state.persistedVersion = version;
+                }
             }
         });
     }
@@ -290,10 +311,13 @@ public class PlayerDataManager {
             SaveState state = getSaveState(uuid);
 
             synchronized (state.lock) {
-                state.version.incrementAndGet();
+                long version = state.version.incrementAndGet();
 
                 JsonObject copy = entry.getValue().deepCopy();
-                saveToFile(uuid, copy);
+
+                if (saveToFile(uuid, copy)) {
+                    state.persistedVersion = version;
+                }
             }
         }
     }
@@ -304,17 +328,37 @@ public class PlayerDataManager {
             SaveState state = getSaveState(uuid);
 
             synchronized (state.lock) {
-                // Invalidate pending asynchronous saves.
-                state.version.incrementAndGet();
-
-                // Preserve the current data before reloading.
                 JsonObject cachedData = entry.getValue().deepCopy();
+                // Do not reload data while saving is blocked.
+                // Preserve the cached data to prevent possible data loss.
+                if (blockedSaves.contains(uuid)) {
+                    continue;
+                }
 
-                // Reload the file, using cache as a recovery source.
+                long currentVersion = state.version.get();
+
+                // First, we write the changes that are not yet on disk.
+                if (state.persistedVersion < currentVersion
+                        && !blockedSaves.contains(uuid)) {
+
+                    if (saveToFile(uuid, cachedData)) {
+                        state.persistedVersion = currentVersion;
+                    } else {
+                        state.version.incrementAndGet();
+                        cache.put(uuid, cachedData);
+                        continue;
+                    }
+                }
+
+                // Invalidate older asynchronous tasks.
+                long reloadVersion = state.version.incrementAndGet();
+
                 JsonObject reloadedData = loadFromFile(uuid, cachedData);
-
-                // Replace the cached entry with the reloaded data.
                 cache.put(uuid, reloadedData);
+
+                if (!blockedSaves.contains(uuid)) {
+                    state.persistedVersion = reloadVersion;
+                }
             }
         }
     }
@@ -349,7 +393,6 @@ public class PlayerDataManager {
             try {
                 synchronized (state.lock) {
                     if (state.version.get() != version) {
-                        unloadingPlayers.remove(uuid);
                         future.complete(false);
                         return;
                     }
@@ -359,7 +402,6 @@ public class PlayerDataManager {
 
                 synchronized (state.lock) {
                     if (state.version.get() != version) {
-                        unloadingPlayers.remove(uuid);
                         future.complete(false);
                         return;
                     }
@@ -369,8 +411,8 @@ public class PlayerDataManager {
                     //--------------------------------------------------
                     if (saved) {
                         cache.remove(uuid);
+                        state.persistedVersion = version;
                     }
-                    unloadingPlayers.remove(uuid);
 
                     future.complete(saved);
                 }
@@ -379,6 +421,9 @@ public class PlayerDataManager {
                         "Could not unload player data for " + uuid + ": " + e.getMessage()
                 );
                 future.completeExceptionally(e);
+            }
+            finally {
+                unloadingPlayers.remove(uuid);
             }
         };
 
@@ -429,7 +474,7 @@ public class PlayerDataManager {
 
         synchronized (state.lock) {
             // Invalidate pending saves.
-            state.version.incrementAndGet();
+            state.persistedVersion = state.version.incrementAndGet();
 
             // Remove cached data and save protection state.
             cache.remove(uuid);
@@ -469,6 +514,9 @@ public class PlayerDataManager {
                 }
             }
         }
+
+        // Wywołujemy event usuwania danych konta
+        Bukkit.getPluginManager().callEvent(new AccountDeleteEvent(uuid));
     }
 
     private JsonObject recoverCorruptedFile(
@@ -522,7 +570,7 @@ public class PlayerDataManager {
                 ? cachedData.deepCopy()
                 : new JsonObject();
 
-        try (FileWriter writer = new FileWriter(file)) {
+        try (BufferedWriter writer = Files.newBufferedWriter(file.toPath(), StandardCharsets.UTF_8)) {
             gson.toJson(recoveredData, writer);
 
             blockedSaves.remove(uuid);

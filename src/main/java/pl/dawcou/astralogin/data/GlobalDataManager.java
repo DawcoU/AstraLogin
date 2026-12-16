@@ -31,6 +31,7 @@ public class GlobalDataManager {
 
     private final Object saveLock = new Object();
     private final AtomicLong saveVersion = new AtomicLong();
+    private volatile long persistedVersion;
 
     public GlobalDataManager(AstraLogin plugin) {
         this.plugin = plugin;
@@ -58,32 +59,46 @@ public class GlobalDataManager {
     // Metody odczytu danych z pliku JSON
     //--------------------------------------------------
     public String getString(String key) {
-        return JsonHelper.getString(getOrLoad(), key);
+        synchronized (saveLock) {
+            return JsonHelper.getString(getOrLoad(), key);
+        }
     }
 
     public boolean getBoolean(String key, boolean defaultValue) {
-        return JsonHelper.getBoolean(getOrLoad(), key, defaultValue);
+        synchronized (saveLock) {
+            return JsonHelper.getBoolean(getOrLoad(), key, defaultValue);
+        }
     }
 
     public int getInt(String key, int defaultValue) {
-        return JsonHelper.getInt(getOrLoad(), key, defaultValue);
+        synchronized (saveLock) {
+            return JsonHelper.getInt(getOrLoad(), key, defaultValue);
+        }
     }
 
     public long getLong(String key, long defaultValue) {
-        return JsonHelper.getLong(getOrLoad(), key, defaultValue);
+        synchronized (saveLock) {
+            return JsonHelper.getLong(getOrLoad(), key, defaultValue);
+        }
     }
 
     public boolean has(String key) {
-        return JsonHelper.has(getOrLoad(), key);
+        synchronized (saveLock) {
+            return JsonHelper.has(getOrLoad(), key);
+        }
     }
 
     public JsonObject getJsonObject(String key) {
-        JsonObject root = getOrLoad();
-        JsonElement element = getElementByPath(root, key);
-        if (element != null && element.isJsonObject()) {
-            return element.getAsJsonObject();
+        synchronized (saveLock) {
+            JsonObject root = getOrLoad();
+            JsonElement element = getElementByPath(root, key);
+
+            if (element != null && element.isJsonObject()) {
+                return element.getAsJsonObject().deepCopy();
+            }
+
+            return null;
         }
-        return null;
     }
 
     //--------------------------------------------------
@@ -119,7 +134,7 @@ public class GlobalDataManager {
             if (element == null || element.isJsonNull()) {
                 removeInternal(root, key);
             } else {
-                putInternal(root, key, element);
+                putInternal(root, key, element.deepCopy());
             }
             saveAsyncInternal(root);
         }
@@ -162,8 +177,8 @@ public class GlobalDataManager {
         long version = saveVersion.incrementAndGet();
 
         if (!plugin.isEnabled()) {
-            if (version == saveVersion.get()) {
-                saveToFile(copy);
+            if (version == saveVersion.get() && saveToFile(copy)) {
+                persistedVersion = version;
             }
             return;
         }
@@ -173,7 +188,10 @@ public class GlobalDataManager {
                 if (version != saveVersion.get()) {
                     return;
                 }
-                saveToFile(copy);
+
+                if (saveToFile(copy)) {
+                    persistedVersion = version;
+                }
             }
         });
     }
@@ -191,13 +209,21 @@ public class GlobalDataManager {
     }
 
     public JsonElement getElementExplicit(String... keys) {
-        return JsonHelper.getElementExplicit(getOrLoad(), keys);
+        synchronized (saveLock) {
+            JsonElement element = JsonHelper.getElementExplicit(getOrLoad(), keys);
+            return element == null ? null : element.deepCopy();
+        }
     }
 
     public void setExplicit(Object value, String... keys) {
         synchronized (saveLock) {
             JsonObject root = getOrLoad();
-            if (JsonHelper.setExplicit(root, value, keys)) {
+
+            Object safeValue = value instanceof JsonElement jsonElement
+                    ? jsonElement.deepCopy()
+                    : value;
+
+            if (JsonHelper.setExplicit(root, safeValue, keys)) {
                 saveAsyncInternal(root);
             }
         }
@@ -266,21 +292,26 @@ public class GlobalDataManager {
         }
     }
 
-    private void saveToFile(JsonObject json) {
+    private boolean saveToFile(JsonObject json) {
         if (blockedSaves.contains(GLOBAL_SAVE_KEY)) {
             plugin.getLogger().warning(
-                    "Save skipped! "
-                            + "Global data file is unavailable or corrupted."
+                    "Save skipped! Global data file is unavailable or corrupted."
             );
-            return;
+            return false;
         }
 
-        try (BufferedWriter writer = Files.newBufferedWriter(globalFile.toPath(), StandardCharsets.UTF_8)) {
+        try (BufferedWriter writer = Files.newBufferedWriter(
+                globalFile.toPath(),
+                StandardCharsets.UTF_8
+        )) {
             gson.toJson(json, writer);
+            return true;
+
         } catch (IOException e) {
             plugin.getLogger().severe(
                     "Could not save global data: " + e.getMessage()
             );
+            return false;
         }
     }
 
@@ -295,14 +326,47 @@ public class GlobalDataManager {
                 return;
             }
 
-            saveToFile(copy);
+            if (saveToFile(copy)) {
+                persistedVersion = version;
+            }
         }
     }
 
     public void reload() {
         synchronized (saveLock) {
-            saveVersion.incrementAndGet();
+            JsonObject cachedData = globalCache == null
+                    ? null
+                    : globalCache.deepCopy();
+
+            // Do not reload data while saving is blocked.
+            // Preserve the cached data to prevent possible data loss.
+            if (blockedSaves.contains(GLOBAL_SAVE_KEY)) {
+                return;
+            }
+
+            long currentVersion = saveVersion.get();
+
+            if (cachedData != null
+                    && persistedVersion < currentVersion
+                    && !blockedSaves.contains(GLOBAL_SAVE_KEY)) {
+
+                if (saveToFile(cachedData)) {
+                    persistedVersion = currentVersion;
+                } else {
+                    saveVersion.incrementAndGet();
+                    globalCache = cachedData;
+                    return;
+                }
+            }
+
+            long reloadVersion = saveVersion.incrementAndGet();
+
+            globalCache = cachedData;
             globalCache = loadFromFile();
+
+            if (!blockedSaves.contains(GLOBAL_SAVE_KEY)) {
+                persistedVersion = reloadVersion;
+            }
         }
     }
 

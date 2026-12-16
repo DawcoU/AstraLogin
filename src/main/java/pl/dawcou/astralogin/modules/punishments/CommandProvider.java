@@ -14,6 +14,7 @@ public class CommandProvider {
 
     private final AstraLogin plugin;
     private final boolean banPluginDetected;
+
     private final List<Command> customCommands = new ArrayList<>();
 
     public CommandProvider(AstraLogin plugin, boolean banPluginDetected) {

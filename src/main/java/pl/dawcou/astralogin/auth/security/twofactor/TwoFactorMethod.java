@@ -6,7 +6,8 @@ import java.util.Locale;
 public enum TwoFactorMethod {
 
     MAIL("MAIL"),
-    TOTP("TOTP");
+    TOTP("TOTP"),
+    DISCORD("DISCORD");
 
     private final String configValue;
 
@@ -26,6 +27,7 @@ public enum TwoFactorMethod {
         return switch (value.trim().toUpperCase(Locale.ROOT)) {
             case "MAIL", "EMAIL" -> MAIL;
             case "TOTP", "AUTH", "AUTHENTICATOR" -> TOTP;
+            case "DISCORD" -> DISCORD;
             default -> null;
         };
     }

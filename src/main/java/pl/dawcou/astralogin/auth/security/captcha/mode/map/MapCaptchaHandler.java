@@ -1,4 +1,3 @@
-
 package pl.dawcou.astralogin.auth.security.captcha.mode.map;
 
 import org.bukkit.Material;

@@ -9,6 +9,7 @@ import org.bukkit.entity.Player;
 import org.jspecify.annotations.NonNull;
 import pl.dawcou.astralogin.AstraLogin;
 import pl.dawcou.astralogin.system.SoundManager;
+import pl.dawcou.astralogin.system.utils.BuildInfo;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -53,12 +54,14 @@ public class AstraLoginCommand implements CommandExecutor, TabCompleter {
             // Komenda /al info
             if (args.length == 1 && args[0].equalsIgnoreCase("info")) {
                 String prefix = (sender instanceof ConsoleCommandSender) ? AstraLogin.PREFIX2 : AstraLogin.PREFIX;
+                int build = BuildInfo.getBuildNumber();
 
-                sender.sendMessage(plugin.getLanguageManager().parseToLegacy("<gray>------------ " + prefix + " <gray>----------"));
-                sender.sendMessage("§aPlugin created by: §e " + plugin.getAuthor());
+                sender.sendMessage("§7------------ " + plugin.getLanguageManager().parseToLegacy(prefix) + " §7----------");
+                sender.sendMessage("§aPlugin created by: §e" + BuildInfo.getAuthor());
                 sender.sendMessage("§aPlugin version: §ev" + plugin.getDescription().getVersion());
+                sender.sendMessage("§aPlugin build: §e#" + build);
                 sender.sendMessage("");
-                sender.sendMessage("§6Copyright © 2026 " + plugin.getAuthor() + " All rights reserved");
+                sender.sendMessage("§6Copyright © 2026 " + BuildInfo.getAuthor() + " All rights reserved");
                 sender.sendMessage("§7-----------------------");
 
                 plugin.getSoundManager().playSound(p, SoundManager.SoundType.SUCCESS);

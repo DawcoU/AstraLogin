@@ -7,6 +7,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jspecify.annotations.NonNull;
 import pl.dawcou.astralogin.AstraLogin;
+import pl.dawcou.astralogin.auth.security.twofactor.TwoFactorMethod;
 import pl.dawcou.astralogin.auth.security.twofactor.method.EmailTwoFactorManager;
 import pl.dawcou.astralogin.system.SoundManager;
 
@@ -52,6 +53,14 @@ public final class ResetEmailCommand implements CommandExecutor {
         String targetName = plugin.getAccountManager().getRegisteredName(inputName);
         if (targetName == null) {
             targetName = inputName;
+        }
+
+        if (plugin.getTwoFactorManager().has2FA(targetUUID)
+                && plugin.getTwoFactorManager().getMethod(targetUUID) == TwoFactorMethod.MAIL) {
+
+            sender.sendMessage(plugin.getLanguageManager().getWithPrefix("mail.2fa-active"));
+            plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
+            return true;
         }
 
         if (!emailManager.hasEmailAddress(targetUUID)) {

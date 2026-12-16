@@ -1,8 +1,9 @@
 package pl.dawcou.astralogin.auth.security.twofactor;
 
 import pl.dawcou.astralogin.AstraLogin;
+import pl.dawcou.astralogin.auth.security.twofactor.method.DiscordTwoFactorManager;
 import pl.dawcou.astralogin.auth.security.twofactor.method.EmailTwoFactorManager;
-import pl.dawcou.astralogin.auth.security.twofactor.method.TotpManager;
+import pl.dawcou.astralogin.auth.security.twofactor.method.TOTPManager;
 import pl.dawcou.astralogin.system.utils.TimeUtils;
 
 import java.util.UUID;
@@ -10,13 +11,18 @@ import java.util.UUID;
 public final class TwoFactorManager {
 
     private final AstraLogin plugin;
-    private final TotpManager totpManager;
+    private final BackupCodeManager backupCodeManager;
+    private final TOTPManager totpManager;
     private final EmailTwoFactorManager emailManager;
+    private final DiscordTwoFactorManager discordManager;
 
     private volatile long setupTimeoutMillis;
     private volatile long codeLifetimeMillis;
 
-    public TotpManager getTotpManager() {
+
+    public BackupCodeManager getBackupCodeManager() { return backupCodeManager; }
+
+    public TOTPManager getTotpManager() {
         return totpManager;
     }
 
@@ -24,12 +30,21 @@ public final class TwoFactorManager {
         return emailManager;
     }
 
+    public DiscordTwoFactorManager getDiscordManager() { return discordManager; }
+
+
     public TwoFactorManager(AstraLogin plugin) {
         this.plugin = plugin;
         this.setupTimeoutMillis = parseSetupTimeout();
         this.codeLifetimeMillis = parseEmailCodeLifetime();
-        this.totpManager = new TotpManager(plugin, plugin.getPlayerDataManager(), setupTimeoutMillis);
+        this.backupCodeManager = new BackupCodeManager(plugin, plugin.getPlayerDataManager());
+        this.totpManager = new TOTPManager(plugin, plugin.getPlayerDataManager(), setupTimeoutMillis);
         this.emailManager = new EmailTwoFactorManager(plugin, plugin.getEmailSender(), codeLifetimeMillis);
+        this.discordManager = new DiscordTwoFactorManager(
+                plugin,
+                parseLinkCodeLifetime(),
+                parseDiscordCodeLifetime()
+        );
 
         applyEmailConfig();
     }
@@ -41,9 +56,13 @@ public final class TwoFactorManager {
     public void reload() {
         this.setupTimeoutMillis = parseSetupTimeout();
         this.codeLifetimeMillis = parseEmailCodeLifetime();
+        backupCodeManager.reload();
         totpManager.updateSetupTimeout(setupTimeoutMillis);
         emailManager.updateCodeLifetime(codeLifetimeMillis);
+
         applyEmailConfig();
+        applyDiscordConfig();
+        discordManager.restart();
     }
 
     public long getSetupTimeoutMillis() {
@@ -55,13 +74,30 @@ public final class TwoFactorManager {
                 plugin.getConfig().getString("security.2fa.mail.smtp.host", ""),
                 plugin.getConfig().getInt("security.2fa.mail.smtp.port", 587),
                 plugin.getConfig().getString("security.2fa.mail.smtp.username", ""),
-                plugin.getConfig().getString("security.2fa.mail.smtp.password", ""),
+                plugin.getConfig().getString("security.2fa.mail.smtp.password", "").replace(" ", ""),
                 plugin.getConfig().getBoolean("security.2fa.mail.smtp.starttls", true),
                 plugin.getConfig().getString("security.2fa.mail.smtp.from", ""),
                 plugin.getConfig().getInt("security.2fa.mail.smtp.connection-timeout", 10000),
                 plugin.getConfig().getInt("security.2fa.mail.smtp.timeout", 10000),
                 plugin.getConfig().getInt("security.2fa.mail.smtp.write-timeout", 10000)
         );
+    }
+
+    private void applyDiscordConfig() {
+        discordManager.updateConfig(
+                parseLinkCodeLifetime(),
+                parseDiscordCodeLifetime()
+        );
+    }
+
+    private long parseLinkCodeLifetime() {
+        String rawLifetime = plugin.getConfig().getString("security.2fa.discord.link-code-lifetime", "5 minutes");
+        return Math.max(1L, TimeUtils.parseTime(rawLifetime, 300000L));
+    }
+
+    private long parseDiscordCodeLifetime() {
+        String rawLifetime = plugin.getConfig().getString("security.2fa.discord.code-lifetime", "2 minutes");
+        return Math.max(1L, TimeUtils.parseTime(rawLifetime, 120000L));
     }
 
     private long parseSetupTimeout() {
@@ -122,7 +158,11 @@ public final class TwoFactorManager {
     // --------------------------------------------------
 
     public boolean isSetupActive(UUID uuid) {
-        return uuid != null && (totpManager.isSetupActive(uuid) || emailManager.hasPendingCode(uuid));
+        return uuid != null && (
+                totpManager.isSetupActive(uuid)
+                        || emailManager.hasPendingCode(uuid)
+                        || discordManager.hasPendingCode(uuid)
+        );
     }
 
     public void invalidateSetup(UUID uuid) {
@@ -132,5 +172,7 @@ public final class TwoFactorManager {
 
         totpManager.invalidateSetup(uuid);
         emailManager.invalidateCode(uuid);
+        discordManager.invalidateLink(uuid);
+        discordManager.invalidateCode(uuid);
     }
 }

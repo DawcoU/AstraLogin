@@ -211,9 +211,9 @@ messages:
 
   # --- Two-Factor Authentication 2FA ---
   twofactor:
-    required: "&eEnter code from application: &6/2fa <code>"
+    required: "&eEnter authentication code: &6/2fa <code>"
     usage: "&cCorrect usage: &6/2fa <setup, unsetup, code>"
-    setup-method-usage: "&cCorrect usage: &6/2fa setup <totp, mail>"
+    setup-method-usage: "&cCorrect usage: &6/2fa setup <totp, mail, discord>"
     already-enabled: "&c2FA protection is already enabled!"
     not-enabled: "&c2FA protection is not enabled!"
     not-needed: "&cYou do not need to enter a 2FA code right now!"
@@ -226,15 +226,33 @@ messages:
 
     setup:
       instructions:
-        - "&7&m-------------------------"
-        - "&6&l2FA - TOTP Setup"
-        - "&eKey: &f%secret%"
-        - "&eEnter code in app, then: &6/2fa <code>"
-        - "&7&m-------------------------"
+        qr-code:
+          text: "&e[Click to open QR code]"
+          hover: "&aOpen the QR code in your browser"
+        secret:
+          hover: "&aClick to copy TOTP secret: &e%secret%"
+        totp-instruction:
+          - "&7&m-------------------------"
+          - "&6&l2FA - TOTP Setup"
+          - "&eSecret key: &f&n%secret%"
+          - "&eEnter the code in your app, then type: &6/2fa <code>"
+          - "&7&m-------------------------"
+        mail-instruction:
+          - "&7&m-------------------------"
+          - "&6&l2FA - MAIL Setup"
+          - "&eA verification code was sent to: &f%email%"
+          - "&eEnter it using: &6/2fa <code>"
+          - "&7&m-------------------------"
+        discord-instruction:
+          - "&7&m-------------------------"
+          - "&6&l2FA - DISCORD Setup"
+          - "&eA verification code was sent to your Discord account."
+          - "&eEnter it using: &6/2fa <code>"
+          - "&7&m-------------------------"
       backup-codes:
         - "&eBackup codes:"
         - "&7- &f%codes%"
-        - "&6Use one of these if you lose access to the app!"
+        - "&6Use one of these if you lose access to your authenticator app!"
         - "&7&m-------------------------"
 
     mail:
@@ -243,18 +261,24 @@ messages:
       send-failed: "&cFailed to send code to email address!"
       save-failed: "&cFailed to save the MAIL 2FA configuration!"
       code-expired: "&cEmail code expired or attempt limit exceeded!"
-      setup-instructions:
-        - "&7&m-------------------------"
-        - "&6&l2FA - MAIL Setup"
-        - "&eCode has been sent to: &f%email%"
-        - "&eEnter it using: &6/2fa <code>"
-        - "&7&m-------------------------"
       setup-code-sent: "&aVerification code has been sent to &f%email%"
+
+    discord:
+      success: "&aSuccessfully linked account with Discord! &e(ID: %discord_id%)"
+      bot-offline: "&cDiscord bot is currently unavailable"
+      not-linked: "&cFirst link your Discord account using &6/discord link"
+      setup-code-sent: "&aVerification code has been sent to Discord!"
+      send-failed: "&cFailed to send message on Discord!"
+      save-failed: "&cFailed to save Discord 2FA settings!"
+      code-expired: "&cDiscord code expired! Try again"
+      unsetup-code-sent: "&aCode sent to Discord! Type it to disable 2FA"
+      unsetup-required: "&cFirst request a Discord verification code!"
 
     login:
       code-expired: "&cYour login code has expired. Use &6/2fa &cto request a new one."
-      code-pending: "&eLogin code has already been sent. Check your inbox!"
-      code-sent: "&aLogin code has been sent to &f%email%"
+      code-sent: "&aThe verification code has been sent to your mailbox"
+      code-sent-discord: "&aLogin code has been sent to your Discord."
+      code-pending-discord: "&eLogin code has already been sent. Check your Discord direct messages!"
 
     unsetup:
       instructions: "&cTo disable 2FA, enter the code: &6/2fa unsetup <code>"
@@ -270,15 +294,38 @@ messages:
     set-success: "&aEmail address successfully set to: &f%email%"
     already-set: "&cEmail address is already set!"
     not-set: "&cYou do not have an email address set!"
-    mail-2fa-active: "&cDisable MAIL 2FA protection first!"
+    2fa-active: "&cDisable MAIL 2FA protection first!"
     setup-active: "&cYou cannot change email address during 2FA setup!"
     deleted: "&aEmail address successfully deleted!"
-    deleted-mail-disabled: "&aEmail address deleted and MAIL 2FA protection disabled!"
 
     delete:
       confirm: "&cAre you sure you want to delete email address &6%email%&c?"
       button: "&4&l[DELETE]"
       hover: "&aClick to delete email address: &e%email%"
+
+
+  # --- Discord ---
+  discord:
+    link:
+      usage: "&cCorrect usage: &6/discord <link, unlink>"
+      bot-offline: "&cDiscord bot is currently unavailable"
+      already-linked: "&cYour Minecraft account already has a linked Discord account!"
+      cooldown: "&cYou must wait &6%time% &cbefore generating a new pairing code!"
+      setup-failed: "&cFailed to generate pairing code!"
+      started: "&aPairing code generated: &e%code%"
+      instructions:
+        - "&7Open Discord bot profile"
+        - "&7Send the following command to the bot:"
+        - "&e&n/link %code%"
+      command:
+        hover: "&aClick to copy command &e%command% &ato the clipboard!"
+        profile:
+          text: "&b&nClick here to open the bot profile"
+          hover: "&aOpen the bot profile in your browser"
+    unlink:
+      not-linked: "&cYour Minecraft account is not linked to Discord!"
+      2fa-enabled: "&cYou cannot unlink Discord while Two-Factor Authentication (2FA) via Discord is enabled! Disable 2FA first"
+      success: "&aUnlinked Discord account from your Minecraft account!"
 
 
   # --- Account Info Command (/account) ---

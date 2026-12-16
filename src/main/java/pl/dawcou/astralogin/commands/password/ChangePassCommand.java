@@ -226,12 +226,7 @@ public final class ChangePassCommand implements CommandExecutor, TabCompleter {
     }
 
     @Override
-    public List<String> onTabComplete(
-            @NonNull CommandSender sender,
-            @NonNull Command command,
-            @NonNull String alias,
-            String[] args
-    ) {
+    public List<String> onTabComplete(@NonNull CommandSender sender, @NonNull Command command, @NonNull String alias, String[] args) {
         List<String> hints = new ArrayList<>();
 
         if (args.length == 1) {

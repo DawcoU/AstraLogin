@@ -1,7 +1,7 @@
 package pl.dawcou.astralogin.auth.security.twofactor.method;
 
 import pl.dawcou.astralogin.AstraLogin;
-import pl.dawcou.astralogin.auth.EmailSender;
+import pl.dawcou.astralogin.auth.mail.EmailSender;
 import pl.dawcou.astralogin.auth.security.encryption.EncryptedDataType;
 import pl.dawcou.astralogin.auth.security.encryption.EncryptionException;
 
@@ -35,10 +35,6 @@ public final class EmailTwoFactorManager {
 
     public boolean isConfigured() {
         return emailSender.isConfigured();
-    }
-
-    public EmailSender getEmailSender() {
-        return emailSender;
     }
 
     // --------------------------------------------------

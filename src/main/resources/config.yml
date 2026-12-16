@@ -70,6 +70,9 @@ security:
     # Determine how much time a player has to configure 2FA
     setup-timeout: "2 minutes"
 
+    # Number of backup codes generated during 2FA setup
+    backup-codes-amount: 10
+
     session:
       # Should 2FA session be enabled?
       enabled: true
@@ -91,6 +94,19 @@ security:
         connection-timeout: 10000
         timeout: 10000
         write-timeout: 10000
+
+    discord:
+      # Discord bot token
+      token: ""
+
+      # Cooldown before player can generate a new pairing code again
+      cooldown-link: "5 seconds"
+
+      # How long a pairing code remains valid
+      link-code-lifetime: "5 minutes"
+
+      # How long a Discord verification code remains valid
+      code-lifetime: "2 minutes"
 
   captcha:
     # Should Captcha be enabled?
@@ -233,7 +249,7 @@ security:
         multi-ip: -1
 
   ip-security:
-    # IP-Lock: Prevents login if the player's IP address has changed.
+    # Checks the current player IP against the saved one and takes security actions
     enabled: true
 
     # Advanced IP verification precision settings
