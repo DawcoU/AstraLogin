@@ -2,6 +2,7 @@ package pl.dawcou.astralogin.auth.security.premium.protocol;
 
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.Channel;
+import org.bukkit.Bukkit;
 import pl.dawcou.astralogin.AstraLogin;
 import pl.dawcou.astralogin.auth.security.premium.protocol.reflections.NMSReflection;
 import pl.dawcou.astralogin.auth.security.premium.protocol.reflections.ProfilesReflection;
@@ -20,15 +21,23 @@ public class LoginCompleter {
     }
 
     public void complete(Channel channel, UUID uuid, GameProfile profile) {
-        plugin.getPremiumManager().debug(
-                "DEBUG [8.0] 🚀 LoginCompleter started."
-        );
-
         try {
             if (channel == null || !channel.isOpen()) {
                 plugin.getPremiumManager().debugSevere("[LoginCompleter] Provided Netty channel is null or closed!");
                 return;
             }
+
+            // --------------------------------------------------
+            // Dispatch to Netty event loop before logging entry
+            // --------------------------------------------------
+            if (!channel.eventLoop().inEventLoop()) {
+                channel.eventLoop().execute(() -> complete(channel, uuid, profile));
+                return;
+            }
+
+            plugin.getPremiumManager().debug(
+                    "DEBUG [8.0] 🚀 LoginCompleter started."
+            );
 
             Object packetHandler = channel.pipeline().get("packet_handler");
 
@@ -74,11 +83,31 @@ public class LoginCompleter {
             }
 
             // Search dynamically for completion method (e.g. finishLoginAndWaitForClient)
+            // Search dynamically for completion method (e.g. finishLoginAndWaitForClient)
             Method profileCompletionMethod = findProfileCompletionMethod(listenerClass, profile.getClass());
             if (profileCompletionMethod != null) {
                 plugin.getPremiumManager().debug(
                         "DEBUG [8.4] ▶️ Invoking profile completion method: " + profileCompletionMethod.getName()
                 );
+
+                // --------------------------------------------------
+                // Wywołanie verifyLoginAndFinishConnectionSetup na głównym wątku serwera
+                // --------------------------------------------------
+                if ("verifyLoginAndFinishConnectionSetup".equals(profileCompletionMethod.getName())
+                        && !Bukkit.isPrimaryThread()) {
+                    plugin.getSchedulerManager().runSync(() -> {
+                        try {
+                            profileCompletionMethod.setAccessible(true);
+                            profileCompletionMethod.invoke(loginListener, profile);
+                            success(uuid, profile);
+                        } catch (Throwable ex) {
+                            plugin.getLogger().severe("[8.ERR] Sync completion failed: " + ex.getMessage());
+                            ex.printStackTrace();
+                            killConnection(channel, "Exception during sync login completion");
+                        }
+                    });
+                    return;
+                }
 
                 profileCompletionMethod.setAccessible(true);
                 profileCompletionMethod.invoke(loginListener, profile);
@@ -199,6 +228,8 @@ public class LoginCompleter {
             return null;
         }
 
+        Method fallbackMatch = null;
+
         for (Class<?> current = listenerClass;
              current != null;
              current = current.getSuperclass()) {
@@ -249,7 +280,14 @@ public class LoginCompleter {
                         continue;
                     }
 
-                    return method;
+                    // Prefer verifyLoginAndFinishConnectionSetup over nondeterministic first match.
+                    if ("verifyloginandfinishconnectionsetup".equals(mName)) {
+                        return method;
+                    }
+
+                    if (fallbackMatch == null) {
+                        fallbackMatch = method;
+                    }
 
                 } catch (Throwable ignored) {
                     // An inaccessible or unusual candidate must not abort the scan.
@@ -257,7 +295,7 @@ public class LoginCompleter {
             }
         }
 
-        return null;
+        return fallbackMatch;
     }
 
 

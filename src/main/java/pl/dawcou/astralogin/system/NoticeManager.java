@@ -69,6 +69,7 @@ public class NoticeManager {
         String updateCmd, updateSyntax;
         String reset2faCmd, reset2faSyntax;
         String ipListCmd;
+        String unlinkDiscordCmd, unlinkDiscordSyntax;
 
         String[] messages = switch (lang) {
             case "pl" -> new String[]{
@@ -121,7 +122,9 @@ public class NoticeManager {
                     "update",
                     "/reset2fa",
                     "<gracz>",
-                    "/iplist"
+                    "/iplist",
+                    "/odlaczdiscord",
+                    "<gracz>"
             };
             case "de" -> new String[]{
                     "AstraLogin Hilfesystem",
@@ -173,7 +176,9 @@ public class NoticeManager {
                     "update",
                     "/reset2fa",
                     "<spieler>",
-                    "/iplist"
+                    "/iplist",
+                    "/unlinkdiscord",
+                    "<spieler>"
             };
             case "es" -> new String[]{
                     "AstraLogin Sistema de Ayuda",
@@ -225,7 +230,9 @@ public class NoticeManager {
                     "update",
                     "/reset2fa",
                     "<jugador>",
-                    "/iplist"
+                    "/iplist",
+                    "/unlinkdiscord",
+                    "<jugador>"
             };
             default -> new String[]{
                     "AstraLogin Help System",
@@ -277,7 +284,9 @@ public class NoticeManager {
                     "update",
                     "/reset2fa",
                     "<player>",
-                    "/iplist"
+                    "/iplist",
+                    "/unlinkdiscord",
+                    "<player>"
             };
         };
         helpTitle = messages[0];
@@ -330,6 +339,8 @@ public class NoticeManager {
         reset2faCmd = messages[47];
         reset2faSyntax = messages[48];
         ipListCmd = messages[49];
+        unlinkDiscordCmd = messages[50];
+        unlinkDiscordSyntax = messages[51];
 
 
         sender.sendMessage(p + "§b§l=== " + helpTitle + " ===");
@@ -373,7 +384,8 @@ public class NoticeManager {
                         || sender.hasPermission("astralogin.reload")
                         || sender.hasPermission("astralogin.update")
                         || sender.hasPermission("astralogin.reset2fa")
-                        || sender.hasPermission("astralogin.iplist");
+                        || sender.hasPermission("astralogin.iplist")
+                        || sender.hasPermission("astralogin.unlinkdiscord");
 
         if (hasAdminCommands) {
             sender.sendMessage(p + " ");
@@ -434,6 +446,10 @@ public class NoticeManager {
 
             if (sender.hasPermission("astralogin.iplist")) {
                 sender.sendMessage(p + " §f" + ipListCmd);
+            }
+
+            if (sender.hasPermission("astralogin.unlinkdiscord")) {
+                sender.sendMessage(p + " §f" + unlinkDiscordCmd + " " + unlinkDiscordSyntax);
             }
 
             if (sender.hasPermission("astralogin.reload")) {

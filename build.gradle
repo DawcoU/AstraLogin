@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'pl.dawcou'
-version = '4.8.0-rc1'
+version = '4.8.0'
 
 repositories {
     mavenCentral()
@@ -133,12 +133,6 @@ shadowJar {
 
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
     mergeServiceFiles()
-    minimize {
-        exclude(dependency('org.apache.logging.log4j:log4j-slf4j2-impl:.*'))
-        exclude(dependency('com.neovisionaries:nv-websocket-client:2.14'))
-        exclude(dependency('org.eclipse.angus:jakarta.mail:.*'))
-        exclude(dependency('net.dv8tion:JDA:.*'))
-    }
 
     // --- Odchudzanie JDA ---
 

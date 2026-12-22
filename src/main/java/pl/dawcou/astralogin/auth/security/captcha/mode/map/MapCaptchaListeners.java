@@ -38,9 +38,10 @@ public class MapCaptchaListeners implements Listener {
         plugin.getSchedulerManager().runForEntity(player, () -> {
             if (MapCaptchaHandler.verifyCode(player, message)) {
                 // Zdejmujemy mapę z ręki i usuwamy sesję
-                MapCaptchaHandler.removeSession(player, plugin);
-
-                plugin.getCaptchaManager().handleCaptchaSuccess(player);
+                plugin.getCaptchaManager().handleCaptchaSuccess(
+                        player,
+                        () -> MapCaptchaHandler.removeSession(player, plugin)
+                );
             } else {
                 PlayerFailedCaptchaEvent captchaEvent = new PlayerFailedCaptchaEvent(player, ip);
                 Bukkit.getPluginManager().callEvent(captchaEvent);

@@ -7,7 +7,7 @@ import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.jspecify.annotations.NonNull;
 import pl.dawcou.astralogin.AstraLogin;
-import pl.dawcou.astralogin.auth.password.PINManager;
+import pl.dawcou.astralogin.auth.password.pin.PINManager;
 import pl.dawcou.astralogin.system.SoundManager;
 import pl.dawcou.astralogin.system.utils.TimeUtils;
 

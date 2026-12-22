@@ -147,6 +147,11 @@ public final class EmailTwoFactorManager {
     }
 
     public boolean verifyCode(UUID uuid, String inputCode) {
+        return consumeCode(uuid, inputCode);
+    }
+
+    /** Checks a login code without consuming it. */
+    public boolean isCodeValid(UUID uuid, String inputCode) {
         if (uuid == null || inputCode == null || !inputCode.matches("\\d{6}")) {
             return false;
         }
@@ -169,9 +174,29 @@ public final class EmailTwoFactorManager {
             if (!constantTimeEquals(pending.code, inputCode)) {
                 return false;
             }
-
-            pendingCodes.remove(uuid, pending);
             return true;
+        }
+    }
+
+    /** Consumes a previously validated login code, rechecking it atomically. */
+    public boolean consumeCode(UUID uuid, String inputCode) {
+        if (uuid == null || inputCode == null || !inputCode.matches("\\d{6}")) {
+            return false;
+        }
+
+        PendingCode pending = pendingCodes.get(uuid);
+        if (pending == null) {
+            return false;
+        }
+
+        synchronized (pending) {
+            if (pendingCodes.get(uuid) != pending || !pending.sent
+                    || System.currentTimeMillis() >= pending.expiresAt
+                    || !constantTimeEquals(pending.code, inputCode)) {
+                return false;
+            }
+
+            return pendingCodes.remove(uuid, pending);
         }
     }
 

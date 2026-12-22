@@ -48,6 +48,8 @@ messages:
   # --- /forgotpass ---
   forgot-password:
     usage: "&cKorrekte Verwendung: &e/forgotpass <PIN>"
+    no-account: "&cDu bist nicht registriert!"
+    verification-in-progress: "&cDie PIN wird bereits überprüft. Bitte warte, bis die Überprüfung abgeschlossen ist!"
     wrong-pin: "&cFalsche PIN!"
     no-has-pin: "&cDu hast keine registrierte PIN!"
 
@@ -326,6 +328,12 @@ messages:
       not-linked: "&cDein Minecraft-Konto ist nicht mit Discord verknüpft!"
       2fa-enabled: "&cDu kannst Discord nicht trennen, solange die Zwei-Faktor-Authentifizierung (2FA) über Discord aktiviert ist! Deaktiviere 2FA zuerst"
       success: "&aDiscord-Konto von deinem Minecraft-Konto getrennt!"
+      admin:
+        usage: "&cKorrekte Verwendung: &6/unlinkdiscord <Spieler>"
+        not-linked: "&cDas Konto von &6%player% &cist nicht mit Discord verknüpft!"
+        2fa-enabled: "&cDiscord kann für &6%player% &cnicht getrennt werden, solange Discord-2FA aktiv ist! Verwende zuerst &6/reset2fa %player%"
+        success: "&aDiscord-Konto von &e%player% &awurde getrennt."
+        player-notification: "&cEin Administrator hat das Discord-Konto von deinem Minecraft-Konto getrennt."
 
 
   # --- Befehl /account und Logout ---
@@ -371,6 +379,8 @@ messages:
   account-move:
     usage: "&cKorrekte Verwendung: &e/moveaccount <alter Name, neuer Name>"
     start: "&aStarte Verifizierungs- und Migrationsprozess für &e%old% &a--> &e%new%"
+    in-progress: "&cFür dieses Konto läuft gerade ein Vorgang. Bitte versuche es gleich erneut."
+    pin-verification-in-progress: "&cDas Konto von &6%player% &ckann nicht übertragen werden, während die PIN überprüft wird."
 
     success: "&aDaten erfolgreich von &e%old% &anach &e%new% &atransferiert!"
     error-migration: "&cBeim Speichern der migrierten Dateien ist ein Fehler aufgetreten!"
@@ -391,6 +401,8 @@ messages:
   reset-password:
     usage: "&cKorrekte Verwendung: &e/resetpass <Spieler>"
     no-account: "&cSpieler &6%player% &chat kein registriertes Konto!"
+    target:
+      logging-in: "&cDas Passwort von &6%player% &ckann nicht zurückgesetzt werden, da der Spieler gerade versucht, sich anzumelden!"
 
     admin:
       success: "&aPasswort für Spieler &6%player% &awurde erfolgreich zurückgesetzt"
@@ -403,6 +415,7 @@ messages:
   reset-pin:
     usage: "&cKorrekte Verwendung: &e/resetpin <Spieler>"
     no-has-pin: "&cDieser Spieler hat keine registrierte PIN!"
+    verification-in-progress: "&cDie PIN von &6%player% &ckann nicht zurückgesetzt werden, während sie überprüft wird!"
 
     admin:
       success: "&aDie PIN von Spieler &6%player% &awurde erfolgreich zurückgesetzt!"
@@ -425,19 +438,25 @@ messages:
   reset-ip:
     usage: "&cKorrekte Verwendung: &e/resetip <Spieler>"
     no-ip: "&cDieser Spieler hat keine gespeicherte IP-Adresse!"
+    error: "&cDie aktuelle IP-Adresse des Spielers konnte nicht abgerufen werden!"
 
     admin:
       success: "&aIP-Adresse für Spieler &6%player% &awurde erfolgreich zurückgesetzt"
 
     player:
-      kick: "&cDeine IP-Adresse wurde von einem Administrator zurückgesetzt!"
+      message: "&aEin Administrator hat die gespeicherte IP-Adresse deines Kontos aktualisiert."
 
 
   # --- Konto löschen /resetaccount ---
   purge-account:
     usage: "&cKorrekte Verwendung: &e/resetaccount <Spieler>"
+    target:
+      logging-in: "&cDas Konto von &6%player% &ckann nicht gelöscht werden, während der Spieler sich anmeldet!"
+      pin-verification-in-progress: "&cDas Konto von &6%player% &ckann nicht gelöscht werden, während die PIN überprüft wird!"
+      still-online: "&cSpieler &6%player% &ckonnte nicht getrennt werden. Das Konto wurde nicht gelöscht."
     admin:
       success: "&aAlle Kontodaten von Spieler &e%player% &awurden erfolgreich gelöscht!"
+      failure: "&cDie Kontodaten von &e%player% &ckonnten nicht vollständig gelöscht werden. Prüfe die Serverkonsole."
 
     player:
       kick: "&cDein Konto wurde von einem Administrator vollständig aus der Serverdatenbank entfernt"
@@ -460,7 +479,7 @@ messages:
       setting-up: "&cSpieler &6%target% &crichtet gerade 2FA ein!"
 
     player:
-      kick: "&cDeine Zwei-Faktor-Authentifizierung wurde von einem Administrator entfernt!"
+      message: "&cEin Administrator hat die Zwei-Faktor-Authentifizierung (2FA) von deinem Konto entfernt."
 
 
   # --- Login-Spawn-System ---

@@ -48,6 +48,8 @@ messages:
   # --- /niepamietamhasla ---
   forgot-password:
     usage: "&cPoprawne użycie: &e/niepamietamhasla <PIN>"
+    no-account: "&cNie masz zarejestrowanego konta!"
+    verification-in-progress: "&cWeryfikacja PIN-u już trwa. Poczekaj na jej zakończenie!"
     wrong-pin: "&cBłędny PIN!"
     no-has-pin: "&cNie masz zarejestrowanego PIN-u!"
 
@@ -326,6 +328,12 @@ messages:
       not-linked: "&cTwoje konto Minecraft nie jest powiązane z Discordem!"
       2fa-enabled: "&cNie możesz odpiąć Discorda, gdy włączone jest uwierzytelnianie dwuskładnikowe (2FA) metodą Discord! Najpierw wyłącz 2FA"
       success: "&aOdpięto konto Discord od Twojego konta Minecraft!"
+      admin:
+        usage: "&cPoprawne użycie: &6/odlaczdiscord <gracz>"
+        not-linked: "&cKonto gracza &6%player% &cnie jest powiązane z Discordem!"
+        2fa-enabled: "&cNie można odpiąć Discorda gracza &6%player% &cprzy aktywnym Discord 2FA! Najpierw użyj &6/reset2fa %player%"
+        success: "&aOdpięto konto Discord gracza &e%player%&a."
+        player-notification: "&cAdministrator odpiął konto Discord od Twojego konta Minecraft."
 
 
   # --- Komenda /konto i wyloguj ---
@@ -371,6 +379,8 @@ messages:
   account-move:
     usage: "&cPoprawne użycie: &e/przenieskonto <stary nick, nowy nick>"
     start: "&aRozpoczynam proces weryfikacji i migracji dla &e%old% &a--> &e%new%"
+    in-progress: "&cTrwa teraz operacja na tym koncie. Spróbuj ponownie za chwilę."
+    pin-verification-in-progress: "&cNie można przenieść konta &6%player%&c, ponieważ trwa weryfikacja jego PIN-u."
 
     success: "&aPomyślnie przeniesiono dane z konta &e%old% &ana konto &e%new%&a!"
     error-migration: "&cWystąpił błąd podczas zapisywania zmigrowanych plików!"
@@ -391,6 +401,8 @@ messages:
   reset-password:
     usage: "&cPoprawne użycie: &e/zresetujhaslo <gracz>"
     no-account: "&cGracz &6%player% &cnie posiada zarejestrowanego konta!"
+    target:
+      logging-in: "&cNie można zresetować hasła gracza &6%player%&c, ponieważ jest w trakcie logowania!"
 
     admin:
       success: "&aHasło gracza &6%player% &azostało zresetowane"
@@ -403,6 +415,7 @@ messages:
   reset-pin:
     usage: "&cPoprawne użycie: &e/zresetujpin <gracz>"
     no-has-pin: "&cTen gracz nie ma zarejestrowanego PIN-u!"
+    verification-in-progress: "&cNie można zresetować PIN-u gracza &6%player%&c, ponieważ trwa jego weryfikacja!"
 
     admin:
       success: "&aPIN gracza &6%player% &azostał pomyślnie zresetowany!"
@@ -425,19 +438,25 @@ messages:
   reset-ip:
     usage: "&cPoprawne użycie: &e/zresetujip <gracz>"
     no-ip: "&cTen gracz nie ma zapisanego adresu IP!"
+    error: "&cNie udało się pobrać aktualnego adresu IP gracza!"
 
     admin:
       success: "&aAdres IP gracza &6%player% &azostał zresetowany"
 
     player:
-      kick: "&cTwój adres IP został zresetowany przez administratora!"
+      message: "&aAdministrator odświeżył zapisany adres IP Twojego konta."
 
 
   # --- Reset całego konta /zresetujkonto ---
   purge-account:
     usage: "&cPoprawne użycie: &e/zresetujkonto <gracz>"
+    target:
+      logging-in: "&cNie można usunąć konta gracza &6%player%&c, ponieważ jest w trakcie logowania!"
+      pin-verification-in-progress: "&cNie można usunąć konta gracza &6%player%&c, ponieważ trwa weryfikacja jego PIN-u!"
+      still-online: "&cNie udało się wyrzucić gracza &6%player%&c. Konto nie zostało usunięte."
     admin:
       success: "&aPomyślnie usunięto wszystkie dane konta gracza &e%player%!"
+      failure: "&cNie udało się całkowicie usunąć danych konta gracza &e%player%&c. Sprawdź konsolę serwera."
 
     player:
       kick: "&cTwoje konto zostało całkowicie usunięte z bazy danych serwera przez administratora"
@@ -460,7 +479,7 @@ messages:
       setting-up: "&cGracz &6%target% &cjest w trakcie konfiguracji 2FA!"
 
     player:
-      kick: "&cTwoja weryfikacja dwuetapowa została usunięta przez administratora!"
+      message: "&cAdministrator usunął weryfikację dwuetapową (2FA) z Twojego konta."
 
 
   # --- System spawnów logowania ---

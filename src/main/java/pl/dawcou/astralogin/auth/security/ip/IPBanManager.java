@@ -148,7 +148,7 @@ public class IPBanManager implements Listener {
     }
 
     public void resetIPAttempts(String ip) {
-        unbanIP(ip);
+        ipAttempts.remove(ip);
     }
 
     public boolean hasBypass(String uuid) {

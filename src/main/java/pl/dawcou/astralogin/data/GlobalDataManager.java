@@ -316,19 +316,26 @@ public class GlobalDataManager {
     }
 
     public void save() {
+        saveAndWait();
+    }
+
+    public boolean saveAndWait() {
         synchronized (saveLock) {
-            if (globalCache == null) return;
+            if (globalCache == null) return false;
 
             long version = saveVersion.incrementAndGet();
             JsonObject copy = globalCache.deepCopy();
 
             if (version != saveVersion.get()) {
-                return;
+                return false;
             }
 
             if (saveToFile(copy)) {
                 persistedVersion = version;
+                return true;
             }
+
+            return false;
         }
     }
 

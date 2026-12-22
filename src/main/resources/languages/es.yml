@@ -48,6 +48,8 @@ messages:
   # --- /forgotpass ---
   forgot-password:
     usage: "&cUso correcto: &e/forgotpass <PIN>"
+    no-account: "&c¡No estás registrado!"
+    verification-in-progress: "&cLa verificación del PIN ya está en curso. ¡Espera a que termine!"
     wrong-pin: "&c¡PIN incorrecto!"
     no-has-pin: "&c¡No tienes un PIN registrado!"
 
@@ -326,6 +328,12 @@ messages:
       not-linked: "&c¡Tu cuenta de Minecraft no está vinculada a Discord!"
       2fa-enabled: "&c¡No puedes desvincular Discord mientras la Autenticación de Dos Factores (2FA) por Discord esté activada! Desactiva el 2FA primero"
       success: "&a¡Cuenta de Discord desvinculada de tu cuenta de Minecraft!"
+      admin:
+        usage: "&cUso correcto: &6/unlinkdiscord <jugador>"
+        not-linked: "&cLa cuenta de &6%player% &cno está vinculada a Discord."
+        2fa-enabled: "&cNo se puede desvincular Discord de &6%player% &cmientras el 2FA de Discord esté activo. Usa primero &6/reset2fa %player%"
+        success: "&aSe desvinculó la cuenta de Discord de &e%player%&a."
+        player-notification: "&cUn administrador desvinculó la cuenta de Discord de tu cuenta de Minecraft."
 
 
   # --- Comando /account y logout ---
@@ -371,6 +379,8 @@ messages:
   account-move:
     usage: "&cUso correcto: &e/moveaccount <nombre anterior, nombre nuevo>"
     start: "&aIniciando proceso de verificación y migración para &e%old% &a--> &e%new%"
+    in-progress: "&cHay una operación en curso para esta cuenta. Inténtalo de nuevo en un momento."
+    pin-verification-in-progress: "&cNo se puede transferir la cuenta de &6%player%&c mientras se verifica su PIN."
 
     success: "&a¡Datos transferidos con éxito de &e%old% &aa &e%new%&a!"
     error-migration: "&c¡Ocurrió un error al guardar los archivos migrados!"
@@ -391,6 +401,8 @@ messages:
   reset-password:
     usage: "&cUso correcto: &e/resetpass <jugador>"
     no-account: "&c¡El jugador &6%player% &cno tiene una cuenta registrada!"
+    target:
+      logging-in: "&cNo se puede restablecer la contraseña de &6%player% &cporque está iniciando sesión."
 
     admin:
       success: "&aLa contraseña del jugador &6%player% &ase ha restablecido con éxito"
@@ -403,6 +415,7 @@ messages:
   reset-pin:
     usage: "&cUso correcto: &e/resetpin <jugador>"
     no-has-pin: "&c¡Este jugador no tiene un PIN registrado!"
+    verification-in-progress: "&cNo se puede restablecer el PIN de &6%player%&c mientras se está verificando."
 
     admin:
       success: "&aEl PIN del jugador &6%player% &ase ha restablecido correctamente."
@@ -425,19 +438,25 @@ messages:
   reset-ip:
     usage: "&cUso correcto: &e/resetip <jugador>"
     no-ip: "&c¡Este jugador no tiene una dirección IP guardada!"
+    error: "&c¡No se pudo obtener la dirección IP actual del jugador!"
 
     admin:
       success: "&aLa dirección IP del jugador &6%player% &ase ha restablecido con éxito"
 
     player:
-      kick: "&c¡Tu dirección IP ha sido restablecida por un administrador!"
+      message: "&aUn administrador actualizó la dirección IP guardada de tu cuenta."
 
 
   # --- Purgar cuenta /resetaccount ---
   purge-account:
     usage: "&cUso correcto: &e/resetaccount <jugador>"
+    target:
+      logging-in: "&cNo se puede eliminar la cuenta de &6%player% &cmientras está iniciando sesión."
+      pin-verification-in-progress: "&cNo se puede eliminar la cuenta de &6%player%&c mientras se verifica su PIN."
+      still-online: "&cNo se pudo desconectar a &6%player%&c. La cuenta no se eliminó."
     admin:
       success: "&aSe han eliminado correctamente todos los datos de la cuenta del jugador &e%player%&a."
+      failure: "&cNo se pudieron eliminar por completo los datos de la cuenta de &e%player%&c. Revisa la consola del servidor."
 
     player:
       kick: "&cTu cuenta ha sido eliminada por completo de la base de datos del servidor por un administrador"
@@ -460,7 +479,7 @@ messages:
       setting-up: "&cEl jugador &6%target% &cestá configurando 2FA."
 
     player:
-      kick: "&cUn administrador ha eliminado tu autenticación de dos factores."
+      message: "&cUn administrador eliminó la autenticación de dos factores (2FA) de tu cuenta."
 
 
   # --- Sistema de spawn de inicio de sesión ---

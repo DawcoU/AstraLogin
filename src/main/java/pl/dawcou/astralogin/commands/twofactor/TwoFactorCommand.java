@@ -4,7 +4,6 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -13,6 +12,7 @@ import org.bukkit.entity.Player;
 import org.jspecify.annotations.NonNull;
 
 import pl.dawcou.astralogin.AstraLogin;
+import pl.dawcou.astralogin.auth.TwoFactorSystem;
 import pl.dawcou.astralogin.auth.mail.EmailSender;
 import pl.dawcou.astralogin.auth.LoginSystem;
 import pl.dawcou.astralogin.auth.security.twofactor.TwoFactorManager;
@@ -27,32 +27,30 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-public class TwoFactorCommands implements CommandExecutor, TabCompleter {
+public final class TwoFactorCommand implements CommandExecutor, TabCompleter {
 
     private final AstraLogin plugin;
     private final TwoFactorManager twoFactorManager;
     private final LoginSystem loginSystem;
 
     // Sets distinguish the purpose of an email verification code because EmailTwoFactorManager only tracks the code and expiration.
-    private final Set<UUID> emailSetupRequests = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> completingEmailSetups = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> emailUnsetupRequests = ConcurrentHashMap.newKeySet();
+    private final TwoFactorCommandState commandState;
 
-    private final Set<UUID> discordSetupRequests = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> completingDiscordSetups = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> discordUnsetupRequests = ConcurrentHashMap.newKeySet();
-
-    public TwoFactorCommands(AstraLogin plugin, TwoFactorManager twoFactorManager, LoginSystem loginSystem) {
+    public TwoFactorCommand(
+            AstraLogin plugin,
+            TwoFactorManager twoFactorManager,
+            LoginSystem loginSystem,
+            TwoFactorCommandState commandState
+    ) {
         this.plugin = plugin;
         this.twoFactorManager = twoFactorManager;
         this.loginSystem = loginSystem;
+        this.commandState = commandState;
     }
 
     // --------------------------------------------------
@@ -62,10 +60,6 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(@NonNull CommandSender sender, @NonNull Command command, @NonNull String label, String[] args) {
         Player player = sender instanceof Player p ? p : null;
-
-        if (isResetCommand(command)) {
-            return handleAdministrativeReset(sender, player, args);
-        }
 
         if (player == null) {
             sender.sendMessage(plugin.getLanguageManager().getMessage("general.only-players"));
@@ -112,9 +106,7 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        if (isPlayerSettingUp(uuid)
-                || twoFactorManager.getEmailManager().hasPendingCode(uuid)
-                || twoFactorManager.getDiscordManager().hasPendingCode(uuid)) {
+        if (commandState.hasSetupOrPendingCode(uuid, twoFactorManager)) {
             player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.setup-already-active"));
             plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
             return true;
@@ -226,7 +218,7 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
             return;
         }
 
-        emailSetupRequests.add(uuid);
+        commandState.startEmailSetup(uuid);
         plugin.getLogManager().log("Player " + player.getName() + " started configuring MAIL 2FA");
 
         emailManager.sendVerificationCode(uuid, email, success -> {
@@ -278,7 +270,7 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
             return;
         }
 
-        discordSetupRequests.add(uuid);
+        commandState.startDiscordSetup(uuid);
 
         plugin.getLogManager().log(
                 "Player " + player.getName() + " started configuring DISCORD 2FA"
@@ -315,8 +307,7 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
     }
 
     private void clearDiscordSetupState(UUID uuid) {
-        discordSetupRequests.remove(uuid);
-        completingDiscordSetups.remove(uuid);
+        commandState.clearDiscordSetup(uuid);
     }
 
     private void sendBackupCodes(Player player, List<String> backupCodes) {
@@ -370,12 +361,12 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
                 return;
             }
 
-            if (method == TwoFactorMethod.MAIL && completingEmailSetups.contains(uuid)) {
+            if (method == TwoFactorMethod.MAIL && commandState.isCompletingEmailSetup(uuid)) {
                 task.cancel();
                 return;
             }
 
-            if (method == TwoFactorMethod.DISCORD && completingDiscordSetups.contains(uuid)) {
+            if (method == TwoFactorMethod.DISCORD && commandState.isCompletingDiscordSetup(uuid)) {
                 task.cancel();
                 return;
             }
@@ -400,7 +391,7 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
                 remainingTime = totpManager.getRemainingTime(uuid);
 
             } else if (method == TwoFactorMethod.MAIL) {
-                if (!emailSetupRequests.contains(uuid)) {
+                if (!commandState.isEmailSetupRequested(uuid)) {
                     task.cancel();
                     return;
                 }
@@ -425,7 +416,7 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
                 remainingTime = TimeUtils.formatTime(emailManager.getRemainingTime(uuid));
 
             } else {
-                if (!discordSetupRequests.contains(uuid)) {
+                if (!commandState.isDiscordSetupRequested(uuid)) {
                     task.cancel();
                     return;
                 }
@@ -450,9 +441,7 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
                 remainingTime = TimeUtils.formatTime(discordManager.getRemainingTime(uuid));
             }
 
-            plugin.getSchedulerManager().runForEntity(player, () -> {
-                player.sendActionBar(timerFormat.replace("%seconds%", remainingTime));
-            });
+            plugin.getSchedulerManager().runForEntity(player, () -> player.sendActionBar(timerFormat.replace("%seconds%", remainingTime)));
 
         }, 0, 1, TimeUnit.SECONDS);
     }
@@ -470,11 +459,11 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
         String code = inputCode.trim();
         String ip = getPlayerIp(player);
 
-        if (emailSetupRequests.contains(uuid)) {
+        if (commandState.isEmailSetupRequested(uuid)) {
             handleEmailSetupCode(player, uuid, code);
             return;
         }
-        if (discordSetupRequests.contains(uuid)) {
+        if (commandState.isDiscordSetupRequested(uuid)) {
             handleDiscordSetupCode(player, uuid, code);
             return;
         }
@@ -482,12 +471,12 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
             handleTotpSetupCode(player, uuid, code);
             return;
         }
-        if (emailUnsetupRequests.contains(uuid)) {
+        if (commandState.isEmailUnsetupRequested(uuid)) {
             handleEmailUnsetupCode(player, uuid, code);
             return;
         }
         if (loginSystem.getTwoFactorSystem().isWaitingFor2FA(uuid)) {
-            handleLoginCode(player, uuid, code, ip);
+            loginSystem.getTwoFactorSystem().handleLoginCode(player, code, ip);
             return;
         }
 
@@ -496,9 +485,7 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
     }
 
     private void handleTotpSetupCode(Player player, UUID uuid, String inputCode) {
-        if (!inputCode.matches("\\d{6}")) {
-            player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.wrong-code"));
-            plugin.getSoundManager().playSound(player, SoundManager.SoundType.INVALID_PASSWORD_FORMAT);
+        if (!requireSixDigitCode(player, inputCode)) {
             return;
         }
 
@@ -528,9 +515,7 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
     }
 
     private void handleEmailSetupCode(Player player, UUID uuid, String inputCode) {
-        if (!inputCode.matches("\\d{6}")) {
-            player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.wrong-code"));
-            plugin.getSoundManager().playSound(player, SoundManager.SoundType.INVALID_PASSWORD_FORMAT);
+        if (!requireSixDigitCode(player, inputCode)) {
             return;
         }
 
@@ -557,11 +542,10 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
         }
 
         // Mark completion immediately so the setup timer does not treat the consumed code as expiration.
-        emailSetupRequests.remove(uuid);
-        completingEmailSetups.add(uuid);
+        commandState.beginEmailSetupCompletion(uuid);
 
         twoFactorManager.getTotpManager().savePendingBackupCodes(uuid, success -> {
-            completingEmailSetups.remove(uuid);
+            commandState.finishEmailSetupCompletion(uuid);
 
             if (success) {
                 plugin.getPlayerDataManager().set(uuid, "security.two-factor.enabled", true);
@@ -591,9 +575,7 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
     }
 
     private void handleDiscordSetupCode(Player player, UUID uuid, String inputCode) {
-        if (!inputCode.matches("\\d{6}")) {
-            player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.wrong-code"));
-            plugin.getSoundManager().playSound(player, SoundManager.SoundType.INVALID_PASSWORD_FORMAT);
+        if (!requireSixDigitCode(player, inputCode)) {
             return;
         }
 
@@ -613,11 +595,10 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
             return;
         }
 
-        discordSetupRequests.remove(uuid);
-        completingDiscordSetups.add(uuid);
+        commandState.beginDiscordSetupCompletion(uuid);
 
         twoFactorManager.getTotpManager().savePendingBackupCodes(uuid, success -> {
-            completingDiscordSetups.remove(uuid);
+            commandState.finishDiscordSetupCompletion(uuid);
 
             if (success) {
                 plugin.getPlayerDataManager().set(uuid, "security.two-factor.enabled", true);
@@ -656,82 +637,6 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
     }
 
     // --------------------------------------------------
-    // Login verification
-    // --------------------------------------------------
-
-    private void handleLoginCode(Player player, UUID uuid, String inputCode, String ip) {
-        if (inputCode.contains("-")) {
-            verifyBackupCode(player, uuid, inputCode, ip, false);
-            return;
-        }
-
-        TwoFactorMethod method = twoFactorManager.getMethod(uuid);
-        if (method == TwoFactorMethod.MAIL) {
-            if (!inputCode.matches("\\d{6}")) {
-                player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.wrong-code"));
-                plugin.getSoundManager().playSound(player, SoundManager.SoundType.INVALID_PASSWORD_FORMAT);
-                return;
-            }
-
-            EmailTwoFactorManager emailManager = twoFactorManager.getEmailManager();
-            if (!emailManager.verifyCode(uuid, inputCode)) {
-                if (!emailManager.hasPendingCode(uuid)) {
-                    player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.login.code-expired"));
-                    plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
-                } else {
-                    loginSystem.getTwoFactorSystem().handleInvalidTwoFactorCode(player, ip);
-                }
-                return;
-            }
-
-            loginSystem.getTwoFactorSystem().completeTwoFactorLogin(player, ip, false);
-            return;
-        }
-
-        if (method == TwoFactorMethod.DISCORD) {
-            if (!inputCode.matches("\\d{6}")) {
-                player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.wrong-code"));
-                plugin.getSoundManager().playSound(player, SoundManager.SoundType.INVALID_PASSWORD_FORMAT);
-                return;
-            }
-
-            DiscordTwoFactorManager discordManager = twoFactorManager.getDiscordManager();
-
-            if (discordManager.verifyCode(uuid, inputCode)) {
-                loginSystem.getTwoFactorSystem().completeTwoFactorLogin(player, ip, false);
-            } else {
-                if (!discordManager.hasPendingCode(uuid)) {
-                    player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.discord.code-expired"));
-                    plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
-                } else {
-                    loginSystem.getTwoFactorSystem().handleInvalidTwoFactorCode(player, ip);
-                }
-            }
-
-            return;
-        }
-
-        if (method == TwoFactorMethod.TOTP) {
-            if (!inputCode.matches("\\d{6}")) {
-                player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.wrong-code"));
-                plugin.getSoundManager().playSound(player, SoundManager.SoundType.INVALID_PASSWORD_FORMAT);
-                return;
-            }
-
-            TOTPManager totpManager = twoFactorManager.getTotpManager();
-            String savedSecret = totpManager.getSavedSecret(uuid);
-            if (totpManager.verifyCode(savedSecret, Integer.parseInt(inputCode))) {
-                loginSystem.getTwoFactorSystem().completeTwoFactorLogin(player, ip, false);
-            } else {
-                loginSystem.getTwoFactorSystem().handleInvalidTwoFactorCode(player, ip);
-            }
-            return;
-        }
-
-        sendVerificationError(player);
-    }
-
-    // --------------------------------------------------
     // Unsetup and removal
     // --------------------------------------------------
 
@@ -757,13 +662,19 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
         }
 
         String code = inputCode.trim();
-        if (code.contains("-")) {
-            verifyBackupCode(player, uuid, code, getPlayerIp(player), true);
+        if (TwoFactorSystem.isBackupCode(code)) {
+            loginSystem.getTwoFactorSystem().verifyBackupCode(
+                    player,
+                    uuid,
+                    code,
+                    getPlayerIp(player),
+                    () -> completeTwoFactorRemoval(player, uuid, true)
+            );
             return true;
         }
 
         if (method == TwoFactorMethod.MAIL) {
-            if (!emailUnsetupRequests.contains(uuid)) {
+            if (!commandState.isEmailUnsetupRequested(uuid)) {
                 player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.unsetup.mail-required"));
                 plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
                 return true;
@@ -773,7 +684,7 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
         }
 
         if (method == TwoFactorMethod.DISCORD) {
-            if (!discordUnsetupRequests.contains(uuid)) {
+            if (!commandState.isDiscordUnsetupRequested(uuid)) {
                 player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.discord.unsetup-required"));
                 plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
                 return true;
@@ -784,9 +695,7 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
         }
 
         if (method == TwoFactorMethod.TOTP) {
-            if (!code.matches("\\d{6}")) {
-                player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.wrong-code"));
-                plugin.getSoundManager().playSound(player, SoundManager.SoundType.INVALID_PASSWORD_FORMAT);
+            if (!requireSixDigitCode(player, code)) {
                 return true;
             }
 
@@ -812,7 +721,7 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
             return;
         }
 
-        if (emailUnsetupRequests.contains(uuid)) {
+        if (commandState.isEmailUnsetupRequested(uuid)) {
             player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.unsetup.code-pending"));
             return;
         }
@@ -828,17 +737,17 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
             emailManager.invalidateCode(uuid);
         }
 
-        emailUnsetupRequests.add(uuid);
+        commandState.startEmailUnsetup(uuid);
 
         emailManager.sendVerificationCode(uuid, email, success -> {
             if (!player.isOnline()) {
-                emailUnsetupRequests.remove(uuid);
+                commandState.clearEmailUnsetup(uuid);
                 emailManager.invalidateCode(uuid);
                 return;
             }
 
             if (!success) {
-                emailUnsetupRequests.remove(uuid);
+                commandState.clearEmailUnsetup(uuid);
                 player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.mail.send-failed"));
                 plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
                 return;
@@ -858,24 +767,24 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
             return;
         }
 
-        if (discordUnsetupRequests.contains(uuid)) {
+        if (commandState.isDiscordUnsetupRequested(uuid)) {
             player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.unsetup.code-pending"));
             plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
             return;
         }
 
         discordManager.invalidateCode(uuid);
-        discordUnsetupRequests.add(uuid);
+        commandState.startDiscordUnsetup(uuid);
 
         discordManager.sendVerificationCode(uuid, success -> {
             if (!player.isOnline()) {
-                discordUnsetupRequests.remove(uuid);
+                commandState.clearDiscordUnsetup(uuid);
                 discordManager.invalidateCode(uuid);
                 return;
             }
 
             if (!success) {
-                discordUnsetupRequests.remove(uuid);
+                commandState.clearDiscordUnsetup(uuid);
 
                 player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.discord.send-failed"));
                 plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
@@ -888,16 +797,14 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
     }
 
     private void handleEmailUnsetupCode(Player player, UUID uuid, String inputCode) {
-        if (!inputCode.matches("\\d{6}")) {
-            player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.wrong-code"));
-            plugin.getSoundManager().playSound(player, SoundManager.SoundType.INVALID_PASSWORD_FORMAT);
+        if (!requireSixDigitCode(player, inputCode)) {
             return;
         }
 
         EmailTwoFactorManager emailManager = twoFactorManager.getEmailManager();
         if (!emailManager.verifyCode(uuid, inputCode)) {
             if (!emailManager.hasPendingCode(uuid)) {
-                emailUnsetupRequests.remove(uuid);
+                commandState.clearEmailUnsetup(uuid);
                 player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.mail.code-expired"));
                 plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
             } else {
@@ -906,14 +813,12 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
             return;
         }
 
-        emailUnsetupRequests.remove(uuid);
+        commandState.clearEmailUnsetup(uuid);
         completeTwoFactorRemoval(player, uuid, false);
     }
 
     private void handleDiscordUnsetupCode(Player player, UUID uuid, String inputCode) {
-        if (!inputCode.matches("\\d{6}")) {
-            player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.wrong-code"));
-            plugin.getSoundManager().playSound(player, SoundManager.SoundType.INVALID_PASSWORD_FORMAT);
+        if (!requireSixDigitCode(player, inputCode)) {
             return;
         }
 
@@ -921,7 +826,7 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
 
         if (!discordManager.verifyCode(uuid, inputCode)) {
             if (!discordManager.hasPendingCode(uuid)) {
-                discordUnsetupRequests.remove(uuid);
+                commandState.clearDiscordUnsetup(uuid);
 
                 player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.discord.code-expired"));
                 plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
@@ -932,49 +837,16 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
             return;
         }
 
-        discordUnsetupRequests.remove(uuid);
+        commandState.clearDiscordUnsetup(uuid);
         completeTwoFactorRemoval(player, uuid, false);
     }
 
-    private void verifyBackupCode(Player player, UUID uuid, String inputCode, String ip, boolean removing) {
-        twoFactorManager.getTotpManager().useBackupCode(uuid, inputCode, result -> {
-            if (!player.isOnline()) {
-                return;
-            }
-
-            if (result == null) {
-                sendVerificationError(player);
-                return;
-            }
-
-            switch (result.status()) {
-                case SUCCESS -> {
-                    if (removing) {
-                        completeTwoFactorRemoval(player, uuid, true);
-                    } else {
-                        loginSystem.getTwoFactorSystem().completeTwoFactorLogin(player, ip, true);
-                    }
-                }
-                case INVALID_PASSWORD -> loginSystem.getTwoFactorSystem().handleInvalidTwoFactorCode(player, ip);
-                case RATE_LIMITED_SERVER -> sendServerBusy(player);
-                case RATE_LIMITED_PLAYER -> sendRateLimit(player, result.remainingSeconds());
-                default -> sendVerificationError(player);
-            }
-        });
-    }
-
     private void completeTwoFactorRemoval(Player player, UUID uuid, boolean backupCode) {
-        loginSystem.getTwoFactorSystem().removeWaitingFor2FA(uuid);
+        commandState.clearAll(uuid);
+        loginSystem.getTwoFactorSystem().removeTwoFactor(uuid);
         if (!loginSystem.isLoggedIn(uuid)) {
             loginSystem.finishLogin(player);
         }
-
-        clearEmailSetupState(uuid);
-        emailUnsetupRequests.remove(uuid);
-        completingEmailSetups.remove(uuid);
-        twoFactorManager.delete2FA(uuid);
-        clearDiscordSetupState(uuid);
-        discordUnsetupRequests.remove(uuid);
 
         plugin.getLogManager().log(
                 backupCode
@@ -987,120 +859,21 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
     }
 
     // --------------------------------------------------
-    // Administrative reset
-    // --------------------------------------------------
-
-    private boolean handleAdministrativeReset(CommandSender sender, Player admin, String[] args) {
-        if (!sender.hasPermission("astralogin.reset2fa")) {
-            sender.sendMessage(plugin.getLanguageManager().getWithPrefix("general.no-permission"));
-            if (admin != null) {
-                plugin.getSoundManager().playSound(admin, SoundManager.SoundType.FAIL);
-            }
-            return true;
-        }
-
-        if (args.length < 1) {
-            sender.sendMessage(plugin.getLanguageManager().getWithPrefix("reset-twofactor.usage"));
-            if (admin != null) {
-                plugin.getSoundManager().playSound(admin, SoundManager.SoundType.FAIL);
-            }
-            return true;
-        }
-
-        String inputName = args[0];
-        UUID targetUUID = plugin.getAccountManager().getUuidByUsername(inputName);
-        if (targetUUID == null) {
-            sender.sendMessage(plugin.getLanguageManager().getWithPrefix("general.player-not-found").replace("%target%", inputName));
-            if (admin != null) {
-                plugin.getSoundManager().playSound(admin, SoundManager.SoundType.FAIL);
-            }
-            return true;
-        }
-
-        String targetName = plugin.getAccountManager().getRegisteredName(inputName);
-        if (targetName == null) {
-            targetName = inputName;
-        }
-
-        if (isPlayerSettingUp(targetUUID)) {
-            sender.sendMessage(plugin.getLanguageManager().getWithPrefix("reset-twofactor.target.setting-up").replace("%target%", targetName));
-            if (admin != null) {
-                plugin.getSoundManager().playSound(admin, SoundManager.SoundType.FAIL);
-            }
-            return true;
-        }
-
-        if (!twoFactorManager.has2FA(targetUUID)) {
-            sender.sendMessage(plugin.getLanguageManager().getWithPrefix("reset-twofactor.target.not-enabled").replace("%target%", targetName));
-            if (admin != null) {
-                plugin.getSoundManager().playSound(admin, SoundManager.SoundType.FAIL);
-            }
-            return true;
-        }
-
-        if (loginSystem.getTwoFactorSystem().isWaitingFor2FA(targetUUID)) {
-            sender.sendMessage(plugin.getLanguageManager().getWithPrefix("reset-twofactor.target.waiting").replace("%target%", targetName));
-            if (admin != null) {
-                plugin.getSoundManager().playSound(admin, SoundManager.SoundType.FAIL);
-            }
-            return true;
-        }
-
-        clearEmailSetupState(targetUUID);
-        emailUnsetupRequests.remove(targetUUID);
-        completingEmailSetups.remove(targetUUID);
-        clearDiscordSetupState(targetUUID);
-        discordUnsetupRequests.remove(targetUUID);
-
-        plugin.getSessionManager().getTwoFactorSessionManager().deleteSession2FA(targetUUID);
-        twoFactorManager.delete2FA(targetUUID);
-
-        Player targetPlayer = Bukkit.getPlayer(targetUUID);
-        if (targetPlayer != null && targetPlayer.isOnline()) {
-            targetPlayer.kickPlayer(plugin.getLanguageManager().getMessage("reset-twofactor.player.kick"));
-        }
-
-        sender.sendMessage(plugin.getLanguageManager().getWithPrefix("reset-twofactor.admin.success").replace("%player%", targetName));
-        if (admin != null) {
-            plugin.getSoundManager().playSound(admin, SoundManager.SoundType.SUCCESS);
-        }
-
-        plugin.getLogManager().log("Admin " + sender.getName() + " removed two-step verification for player " + targetName);
-        return true;
-    }
-
-    // --------------------------------------------------
     // Security, state and helpers
     // --------------------------------------------------
 
-    private boolean isResetCommand(Command command) {
-        String name = command.getName();
-        return name.equalsIgnoreCase("zresetuj2fa")
-                || name.equalsIgnoreCase("reset2fa")
-                || name.equalsIgnoreCase("del2fa");
-    }
-
-    private boolean isPlayerSettingUp(UUID uuid) {
-        return twoFactorManager.getTotpManager().isSetupActive(uuid)
-                || emailSetupRequests.contains(uuid)
-                || completingEmailSetups.contains(uuid)
-                || discordSetupRequests.contains(uuid)
-                || completingDiscordSetups.contains(uuid);
-    }
-
     private void clearEmailSetupState(UUID uuid) {
-        emailSetupRequests.remove(uuid);
-        completingEmailSetups.remove(uuid);
+        commandState.clearEmailSetup(uuid);
     }
 
-    private void sendServerBusy(Player player) {
-        player.sendMessage(plugin.getLanguageManager().getWithPrefix("login.server-busy"));
-        plugin.getSoundManager().playSound(player, SoundManager.SoundType.RATE_LIMITED);
-    }
+    private boolean requireSixDigitCode(Player player, String code) {
+        if (code != null && code.matches("\\d{6}")) {
+            return true;
+        }
 
-    private void sendRateLimit(Player player, long remainingSeconds) {
-        player.sendMessage(plugin.getLanguageManager().getWithPrefix("login.rate-limit").replace("%time%", TimeUtils.formatTime(remainingSeconds)));
-        plugin.getSoundManager().playSound(player, SoundManager.SoundType.RATE_LIMITED);
+        player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.wrong-code"));
+        plugin.getSoundManager().playSound(player, SoundManager.SoundType.INVALID_PASSWORD_FORMAT);
+        return false;
     }
 
     private void sendVerificationError(Player player) {
@@ -1128,7 +901,7 @@ public class TwoFactorCommands implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(@NonNull CommandSender sender, Command command, @NonNull String alias, String[] args) {
         if (!command.getName().equalsIgnoreCase("2fa") && !command.getName().equalsIgnoreCase("tfa")) {
-            return null;
+        return null;
         }
 
         if (args.length == 1) {

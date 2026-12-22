@@ -16,6 +16,8 @@ import java.util.UUID;
 
 public class ResetAccountCommand implements CommandExecutor {
 
+    private static final int DISCONNECT_TIMEOUT_TICKS = 40;
+
     private final AstraLogin plugin;
 
     public ResetAccountCommand(AstraLogin plugin) {
@@ -49,6 +51,13 @@ public class ResetAccountCommand implements CommandExecutor {
             return true;
         }
 
+        if (plugin.getPinVerificationState().isBusy(targetUUID)) {
+            sender.sendMessage(plugin.getLanguageManager().getWithPrefix("purge-account.target.pin-verification-in-progress")
+                    .replace("%player%", targetName));
+            plugin.getSoundManager().playSound(p, SoundManager.SoundType.FAIL);
+            return true;
+        }
+
         if (p != null) {
             boolean confirmed = (args.length > 1 && args[1].equalsIgnoreCase("confirm"));
 
@@ -72,21 +81,100 @@ public class ResetAccountCommand implements CommandExecutor {
         }
 
         Player targetP = Bukkit.getPlayer(targetUUID);
-        if (targetP != null && targetP.isOnline()) {
-            String purgeReason = plugin.getLanguageManager().getMessage("purge-account.player.kick");
-            targetP.kickPlayer(purgeReason);
+        if (targetP != null && targetP.isOnline() && !plugin.getLoginSystem().isLoggedIn(targetUUID)) {
+            sender.sendMessage(plugin.getLanguageManager().getWithPrefix("purge-account.target.logging-in")
+                    .replace("%player%", targetName));
+            plugin.getSoundManager().playSound(p, SoundManager.SoundType.FAIL);
+            return true;
         }
 
-        plugin.getPlayerDataManager().deletePlayerData(targetUUID);
+        if (!plugin.getAccountManager().beginAccountOperation(targetUUID, targetName)) {
+            sender.sendMessage(plugin.getLanguageManager().getWithPrefix("account-move.in-progress"));
+            plugin.getSoundManager().playSound(p, SoundManager.SoundType.FAIL);
+            return true;
+        }
 
-        sender.sendMessage(plugin.getLanguageManager().getWithPrefix("purge-account.admin.success")
-                .replace("%player%", targetName));
+        if (targetP != null && targetP.isOnline()) {
+            String purgeReason = plugin.getLanguageManager().getMessage("purge-account.player.kick");
+            try {
+                targetP.kickPlayer(purgeReason);
+                plugin.getSchedulerManager().runSyncLater(
+                        () -> waitForDisconnect(sender, p, targetUUID, targetName,
+                                DISCONNECT_TIMEOUT_TICKS),
+                        1L
+                );
+            } catch (RuntimeException exception) {
+                plugin.getAccountManager().endAccountOperation(targetUUID, targetName);
+                plugin.getLogger().warning("Could not disconnect " + targetName + " before account reset: "
+                        + exception.getMessage());
+                sendStillOnline(sender, p, targetName);
+            }
+            return true;
+        }
 
-        plugin.getSoundManager().playSound(p, SoundManager.SoundType.SUCCESS);
-
-        String adminName = sender.getName();
-        plugin.getLogManager().log("Admin " + adminName + " PURGED all account data for player " + targetName);
-
+        purgeAccount(sender, p, targetUUID, targetName);
         return true;
+    }
+
+    private void waitForDisconnect(
+            CommandSender sender,
+            Player admin,
+            UUID targetUUID,
+            String targetName,
+            int ticksRemaining
+    ) {
+        if (Bukkit.getPlayer(targetUUID) == null) {
+            purgeAccount(sender, admin, targetUUID, targetName);
+            return;
+        }
+
+        if (ticksRemaining <= 0) {
+            plugin.getAccountManager().endAccountOperation(targetUUID, targetName);
+            sendStillOnline(sender, admin, targetName);
+            return;
+        }
+
+        try {
+            plugin.getSchedulerManager().runSyncLater(
+                    () -> waitForDisconnect(sender, admin, targetUUID, targetName, ticksRemaining - 1),
+                    1L
+            );
+        } catch (RuntimeException exception) {
+            plugin.getAccountManager().endAccountOperation(targetUUID, targetName);
+            plugin.getLogger().warning("Could not wait for " + targetName + " to disconnect before account reset: "
+                    + exception.getMessage());
+            sendStillOnline(sender, admin, targetName);
+        }
+    }
+
+    private void sendStillOnline(CommandSender sender, Player admin, String targetName) {
+        sender.sendMessage(plugin.getLanguageManager().getWithPrefix("purge-account.target.still-online")
+                .replace("%player%", targetName));
+        plugin.getSoundManager().playSound(admin, SoundManager.SoundType.FAIL);
+    }
+
+    private void purgeAccount(CommandSender sender, Player admin, UUID targetUUID, String targetName) {
+        try {
+            boolean playerDataDeleted = plugin.getPlayerDataManager().tryDeletePlayerData(targetUUID);
+            boolean globalDataSaved = plugin.getGlobalDataManager().saveAndWait();
+            if (!playerDataDeleted || !globalDataSaved) {
+                throw new IllegalStateException("Player data or global account mappings could not be fully saved");
+            }
+
+            sender.sendMessage(plugin.getLanguageManager().getWithPrefix("purge-account.admin.success")
+                    .replace("%player%", targetName));
+            plugin.getSoundManager().playSound(admin, SoundManager.SoundType.SUCCESS);
+
+            plugin.getLogManager().log(
+                    "Admin " + sender.getName() + " PURGED all account data for player " + targetName
+            );
+        } catch (RuntimeException exception) {
+            plugin.getLogger().severe("Could not purge account " + targetName + ": " + exception.getMessage());
+            sender.sendMessage(plugin.getLanguageManager().getWithPrefix("purge-account.admin.failure")
+                    .replace("%player%", targetName));
+            plugin.getSoundManager().playSound(admin, SoundManager.SoundType.FAIL);
+        } finally {
+            plugin.getAccountManager().endAccountOperation(targetUUID, targetName);
+        }
     }
 }

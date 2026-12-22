@@ -13,19 +13,23 @@ import pl.dawcou.astralogin.auth.security.twofactor.TwoFactorManager;
 import pl.dawcou.astralogin.auth.security.twofactor.TwoFactorMethod;
 import pl.dawcou.astralogin.auth.security.twofactor.method.DiscordTwoFactorManager;
 import pl.dawcou.astralogin.auth.security.twofactor.method.EmailTwoFactorManager;
+import pl.dawcou.astralogin.auth.security.twofactor.method.TOTPManager;
 import pl.dawcou.astralogin.system.SoundManager;
+import pl.dawcou.astralogin.system.utils.TimeUtils;
 
 import java.time.Duration;
-import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
+
 
 public class TwoFactorSystem {
 
     private final AstraLogin plugin;
     private final LoginSystem loginSystem;
 
-    private final Map<UUID, String> waitingFor2FA = new ConcurrentHashMap<>();
+    private final Set<UUID> waitingFor2FA = ConcurrentHashMap.newKeySet();
 
     public TwoFactorSystem(AstraLogin plugin, LoginSystem loginSystem) {
         this.plugin = plugin;
@@ -33,15 +37,25 @@ public class TwoFactorSystem {
     }
 
     public boolean isWaitingFor2FA(UUID uuid) {
-        return waitingFor2FA.containsKey(uuid);
+        return waitingFor2FA.contains(uuid);
     }
 
-    public void addWaitingFor2FA(UUID uuid, String uuidString) {
-        waitingFor2FA.put(uuid, uuidString);
+    public void addWaitingFor2FA(UUID uuid) {
+        waitingFor2FA.add(uuid);
     }
 
     public void removeWaitingFor2FA(UUID uuid) {
         waitingFor2FA.remove(uuid);
+    }
+
+    public void removeTwoFactor(UUID uuid) {
+        if (uuid == null) {
+            return;
+        }
+
+        removeWaitingFor2FA(uuid);
+        plugin.getSessionManager().getTwoFactorSessionManager().deleteSession2FA(uuid);
+        plugin.getTwoFactorManager().delete2FA(uuid);
     }
 
     // ----------------------------------------------------------------
@@ -51,7 +65,11 @@ public class TwoFactorSystem {
     public void requestTwoFactor(Player p, boolean playReminderSound) {
         UUID uuid = p.getUniqueId();
 
-        addWaitingFor2FA(uuid, uuid.toString());
+        if (!p.isOnline() || plugin.getAccountManager().isAccountOperationInProgress(uuid, p.getName())) {
+            return;
+        }
+
+        addWaitingFor2FA(uuid);
 
         p.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.required"));
 
@@ -137,11 +155,38 @@ public class TwoFactorSystem {
     }
 
     public void completeTwoFactorLogin(Player p, String ip, boolean backupCode) {
+        completeTwoFactorLogin(p, ip, backupCode, () -> true);
+    }
+
+    private void completeTwoFactorLogin(
+            Player p,
+            String ip,
+            boolean backupCode,
+            BooleanSupplier consumeVerifiedCode
+    ) {
         UUID uuid = p.getUniqueId();
+
+        if (!p.isOnline() || plugin.getAccountManager().isAccountOperationInProgress(uuid, p.getName())) {
+            return;
+        }
 
         PlayerTwoFactorSuccessEvent event = new PlayerTwoFactorSuccessEvent(p, ip);
         Bukkit.getPluginManager().callEvent(event);
         if (event.isCancelled()) {
+            return;
+        }
+
+        boolean passwordLogin = loginSystem.hasPendingPasswordLogin(uuid);
+        if (passwordLogin && !loginSystem.firePendingPasswordLoginEvent(p, ip)) {
+            return;
+        }
+
+        if (passwordLogin) {
+            if (!loginSystem.commitPendingPasswordLogin(p, consumeVerifiedCode)) {
+                return;
+            }
+        } else if (consumeVerifiedCode != null && !consumeVerifiedCode.getAsBoolean()) {
+            handleInvalidTwoFactorCode(p, ip);
             return;
         }
 
@@ -192,5 +237,162 @@ public class TwoFactorSystem {
 
         player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.wrong-code"));
         plugin.getSoundManager().playSound(player, SoundManager.SoundType.WRONG_PASSWORD);
+    }
+
+    public void handleLoginCode(Player player, String inputCode, String ip) {
+        UUID uuid = player.getUniqueId();
+
+        if (isBackupCode(inputCode)) {
+            verifyBackupCodeForLogin(player, uuid, inputCode, ip);
+            return;
+        }
+
+        TwoFactorManager twoFactorManager = plugin.getTwoFactorManager();
+        TwoFactorMethod method = twoFactorManager.getMethod(uuid);
+
+        if (method == TwoFactorMethod.MAIL) {
+            if (!requireSixDigitCode(player, inputCode)) {
+                return;
+            }
+
+            EmailTwoFactorManager emailManager = twoFactorManager.getEmailManager();
+            if (emailManager.isCodeValid(uuid, inputCode)) {
+                completeTwoFactorLogin(player, ip, false,
+                        () -> emailManager.consumeCode(uuid, inputCode));
+            } else if (!emailManager.hasPendingCode(uuid)) {
+                sendCodeExpired(player, "twofactor.login.code-expired");
+            } else {
+                handleInvalidTwoFactorCode(player, ip);
+            }
+            return;
+        }
+
+        if (method == TwoFactorMethod.DISCORD) {
+            if (!requireSixDigitCode(player, inputCode)) {
+                return;
+            }
+
+            DiscordTwoFactorManager discordManager = twoFactorManager.getDiscordManager();
+            if (discordManager.isCodeValid(uuid, inputCode)) {
+                completeTwoFactorLogin(player, ip, false,
+                        () -> discordManager.consumeCode(uuid, inputCode));
+            } else if (!discordManager.hasPendingCode(uuid)) {
+                sendCodeExpired(player, "twofactor.discord.code-expired");
+            } else {
+                handleInvalidTwoFactorCode(player, ip);
+            }
+            return;
+        }
+
+        if (method == TwoFactorMethod.TOTP) {
+            if (!requireSixDigitCode(player, inputCode)) {
+                return;
+            }
+
+            TOTPManager totpManager = twoFactorManager.getTotpManager();
+            String savedSecret = totpManager.getSavedSecret(uuid);
+            if (totpManager.verifyCode(savedSecret, Integer.parseInt(inputCode))) {
+                completeTwoFactorLogin(player, ip, false, () -> true);
+            } else {
+                handleInvalidTwoFactorCode(player, ip);
+            }
+            return;
+        }
+
+        sendVerificationError(player);
+    }
+
+    public static boolean isBackupCode(String code) {
+        return code != null && code.contains("-");
+    }
+
+    public void verifyBackupCode(
+            Player player,
+            UUID uuid,
+            String inputCode,
+            String ip,
+            Runnable onSuccess
+    ) {
+        if (onSuccess == null) {
+            sendVerificationError(player);
+            return;
+        }
+
+        plugin.getTwoFactorManager().getTotpManager().useBackupCode(uuid, inputCode, result -> {
+            if (!player.isOnline()) {
+                return;
+            }
+
+            if (result == null) {
+                sendVerificationError(player);
+                return;
+            }
+
+            switch (result.status()) {
+                case SUCCESS -> onSuccess.run();
+                case INVALID_PASSWORD -> handleInvalidTwoFactorCode(player, ip);
+                case RATE_LIMITED_SERVER -> sendServerBusy(player);
+                case RATE_LIMITED_PLAYER -> sendRateLimit(player, result.remainingSeconds());
+                default -> sendVerificationError(player);
+            }
+        });
+    }
+
+    private void verifyBackupCodeForLogin(Player player, UUID uuid, String inputCode, String ip) {
+        var backupCodeManager = plugin.getTwoFactorManager().getBackupCodeManager();
+        backupCodeManager.verifyBackupCode(uuid, inputCode, verification -> {
+            if (!player.isOnline() || !isWaitingFor2FA(uuid)) {
+                return;
+            }
+
+            if (verification == null || !verification.isValid()) {
+                if (verification == null || verification.result() == null) {
+                    sendVerificationError(player);
+                    return;
+                }
+
+                switch (verification.result().status()) {
+                    case INVALID_PASSWORD -> handleInvalidTwoFactorCode(player, ip);
+                    case RATE_LIMITED_SERVER -> sendServerBusy(player);
+                    case RATE_LIMITED_PLAYER -> sendRateLimit(player, verification.result().remainingSeconds());
+                    default -> sendVerificationError(player);
+                }
+                return;
+            }
+
+            completeTwoFactorLogin(player, ip, true,
+                    () -> backupCodeManager.consumeBackupCode(uuid, verification.matchedHash()));
+        });
+    }
+
+    private boolean requireSixDigitCode(Player player, String code) {
+        if (code != null && code.matches("\\d{6}")) {
+            return true;
+        }
+
+        player.sendMessage(plugin.getLanguageManager().getWithPrefix("twofactor.wrong-code"));
+        plugin.getSoundManager().playSound(player, SoundManager.SoundType.INVALID_PASSWORD_FORMAT);
+        return false;
+    }
+
+    private void sendCodeExpired(Player player, String messageKey) {
+        player.sendMessage(plugin.getLanguageManager().getWithPrefix(messageKey));
+        plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
+    }
+
+    private void sendServerBusy(Player player) {
+        player.sendMessage(plugin.getLanguageManager().getWithPrefix("login.server-busy"));
+        plugin.getSoundManager().playSound(player, SoundManager.SoundType.RATE_LIMITED);
+    }
+
+    private void sendRateLimit(Player player, long remainingSeconds) {
+        player.sendMessage(plugin.getLanguageManager().getWithPrefix("login.rate-limit")
+                .replace("%time%", TimeUtils.formatTime(remainingSeconds)));
+        plugin.getSoundManager().playSound(player, SoundManager.SoundType.RATE_LIMITED);
+    }
+
+    private void sendVerificationError(Player player) {
+        player.sendMessage(plugin.getLanguageManager().getWithPrefix("password.error"));
+        plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
     }
 }

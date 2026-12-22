@@ -110,15 +110,20 @@ public class CaptchaManager {
     /**
      * Wywoływane po pomyślnym ukończeniu captchy – zapisuje nowy timestamp na podstawie interwału z configu.
      */
-    public void handleCaptchaSuccess(Player player) {
+    public boolean handleCaptchaSuccess(Player player, Runnable commitCaptcha) {
         UUID uuid = player.getUniqueId();
-        String ip = Objects.requireNonNull(player.getAddress()).getAddress().getHostAddress();
+        String ip = Objects.requireNonNull(player.getAddress())
+                .getAddress().getHostAddress();
 
         PlayerCaptchaSuccessEvent event = new PlayerCaptchaSuccessEvent(player, ip);
         Bukkit.getPluginManager().callEvent(event);
+
         if (event.isCancelled()) {
-            return;
+            return false;
         }
+
+        // Dopiero po zaakceptowaniu eventu zatwierdzamy usunięcie sesji.
+        commitCaptcha.run();
 
         flaggedPlayers.remove(uuid);
         plugin.getAttemptManager().clearCaptchaAttempts(uuid);
@@ -131,15 +136,21 @@ public class CaptchaManager {
         );
 
         if (!plugin.getConfig().getBoolean("security.captcha.automatic.enabled", true)) {
-            return;
+            return true;
         }
 
-        String intervalConfig = plugin.getConfig().getString("security.captcha.automatic.interval", "5 days");
+        String intervalConfig = plugin.getConfig().getString(
+                "security.captcha.automatic.interval", "5 days"
+        );
+
         long intervalMillis = TimeUtils.parseTime(intervalConfig, 432000L);
         long expiryTimestamp = System.currentTimeMillis() + intervalMillis;
 
-        plugin.getPlayerDataManager().set(uuid, "security.captcha.last-completed-at", expiryTimestamp);
-        plugin.getSuspicionManager().decrementSuspicion(player.getUniqueId());
+        plugin.getPlayerDataManager().set(
+                uuid, "security.captcha.last-completed-at", expiryTimestamp
+        );
+
+        plugin.getSuspicionManager().decrementSuspicion(uuid);
 
         plugin.getIpTrustManager().changeTrustScore(
                 ip,
@@ -148,5 +159,7 @@ public class CaptchaManager {
 
         // Wznowienie logowania
         plugin.getLoginListeners().continueLoginFlow(player, uuid, ip);
+
+        return true;
     }
 }

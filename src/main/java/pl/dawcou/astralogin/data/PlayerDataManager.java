@@ -466,11 +466,10 @@ public class PlayerDataManager {
         return uuids;
     }
 
-    public void deletePlayerData(UUID uuid) {
-        // 1. Remove related account data.
-        plugin.getAccountManager().purgeAccountData(uuid);
-
+    public boolean tryDeletePlayerData(UUID uuid) {
+        String accountName = getString(uuid, "account.name");
         SaveState state = getSaveState(uuid);
+        boolean backupsDeleted = true;
 
         synchronized (state.lock) {
             // Invalidate pending saves.
@@ -490,6 +489,7 @@ public class PlayerDataManager {
                         "Could not delete player data file for "
                                 + uuid + ": " + e.getMessage()
                 );
+                return false;
             }
 
             // 3. Delete all quarantined backups belonging to this player.
@@ -506,6 +506,7 @@ public class PlayerDataManager {
                     try {
                         Files.deleteIfExists(backup.toPath());
                     } catch (IOException e) {
+                        backupsDeleted = false;
                         plugin.getLogger().warning(
                                 "Could not delete corrupted backup '"
                                         + backup.getName() + "': " + e.getMessage()
@@ -515,8 +516,11 @@ public class PlayerDataManager {
             }
         }
 
+        plugin.getAccountManager().purgeAccountData(uuid, accountName);
+
         // Wywołujemy event usuwania danych konta
         Bukkit.getPluginManager().callEvent(new AccountDeleteEvent(uuid));
+        return backupsDeleted;
     }
 
     private JsonObject recoverCorruptedFile(

@@ -219,10 +219,14 @@ public class AstraLoginAPIImpl implements AstraLoginAPI {
 
     @Override
     public void resetTwoFactor(@NonNull UUID uuid) {
+        if (plugin.getLoginSystem() != null) {
+            plugin.getLoginSystem().getTwoFactorSystem().removeTwoFactor(uuid);
+            return;
+        }
+
         if (plugin.getTwoFactorManager() != null) {
             plugin.getTwoFactorManager().delete2FA(uuid);
         }
-
         invalidate2FASession(uuid);
     }
 

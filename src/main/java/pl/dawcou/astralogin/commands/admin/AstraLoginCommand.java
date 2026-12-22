@@ -61,7 +61,7 @@ public class AstraLoginCommand implements CommandExecutor, TabCompleter {
                 sender.sendMessage("§aPlugin version: §ev" + plugin.getDescription().getVersion());
                 sender.sendMessage("§aPlugin build: §e#" + build);
                 sender.sendMessage("");
-                sender.sendMessage("§6Copyright © 2026 " + BuildInfo.getAuthor() + " All rights reserved");
+                sender.sendMessage("§6Copyright © 2026-2027 " + BuildInfo.getAuthor() + " All rights reserved");
                 sender.sendMessage("§7-----------------------");
 
                 plugin.getSoundManager().playSound(p, SoundManager.SoundType.SUCCESS);

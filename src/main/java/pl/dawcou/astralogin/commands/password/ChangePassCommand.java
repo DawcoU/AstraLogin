@@ -58,6 +58,13 @@ public final class ChangePassCommand implements CommandExecutor, TabCompleter {
 
         UUID playerUUID = player.getUniqueId();
         String playerName = player.getName();
+        long accountOperationVersion = plugin.getAccountManager().getOperationVersion(playerUUID);
+
+        if (plugin.getAccountManager().isAccountOperationInProgress(playerUUID, playerName)) {
+            player.sendMessage(plugin.getLanguageManager().getWithPrefix("account-move.in-progress"));
+            plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
+            return true;
+        }
 
         String currentPassword = plugin.getPasswordManager().getPassword(playerUUID);
         if (currentPassword == null) {
@@ -141,9 +148,28 @@ public final class ChangePassCommand implements CommandExecutor, TabCompleter {
                     switch (hashResult.status()) {
                         case SUCCESS:
                             String newHashPassword = hashResult.hash();
-                            plugin.getPasswordManager().savePassword(playerUUID, newHashPassword);
+                            boolean saved = plugin.getAccountManager().runIfOperationVersionCurrent(
+                                    playerUUID,
+                                    accountOperationVersion,
+                                    () -> plugin.getPasswordManager().savePassword(playerUUID, newHashPassword)
+                            );
+                            if (!saved) {
+                                return;
+                            }
 
                             plugin.getSchedulerManager().runSync(() -> {
+                                if (!player.isOnline()
+                                        || !plugin.getAccountManager().isOperationVersionCurrent(
+                                                playerUUID,
+                                                accountOperationVersion
+                                        )
+                                        || plugin.getAccountManager().isAccountOperationInProgress(
+                                                playerUUID,
+                                                playerName
+                                        )) {
+                                    return;
+                                }
+
                                 if (plugin.getLoginSystem().isLoggedIn(playerUUID)) {
                                     player.kickPlayer(plugin.getLanguageManager()
                                             .getMessage("password.changed-kick"));

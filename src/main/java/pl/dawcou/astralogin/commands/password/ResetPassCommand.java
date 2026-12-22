@@ -57,6 +57,16 @@ public final class ResetPassCommand implements CommandExecutor {
             return true;
         }
 
+        Player targetPlayer = Bukkit.getPlayer(targetUUID);
+        if (targetPlayer != null
+                && targetPlayer.isOnline()
+                && !plugin.getLoginSystem().isLoggedIn(targetUUID)) {
+            sender.sendMessage(plugin.getLanguageManager().getWithPrefix("reset-password.target.logging-in")
+                    .replace("%player%", targetName));
+            plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
+            return true;
+        }
+
         plugin.getPasswordManager().deletePassword(targetUUID);
 
         sender.sendMessage(plugin.getLanguageManager().getWithPrefix("reset-password.admin.success")
@@ -66,13 +76,11 @@ public final class ResetPassCommand implements CommandExecutor {
         plugin.getLogManager().log("Admin " + adminName + " reset password for player " + targetName);
         plugin.getSoundManager().playSound(player, SoundManager.SoundType.SUCCESS);
 
-        Player targetPlayer = Bukkit.getPlayer(targetUUID);
-
         if (targetPlayer != null && targetPlayer.isOnline()) {
             String playerIP = Objects.requireNonNull(targetPlayer.getAddress())
                     .getAddress().getHostAddress();
 
-            plugin.getIPManager().resetIPAttempts(playerIP);
+            plugin.getIPManager().unbanIP(playerIP);
             targetPlayer.kickPlayer(plugin.getLanguageManager().getMessage("reset-password.player.kick"));
         }
 

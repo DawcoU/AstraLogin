@@ -12,6 +12,7 @@ import pl.dawcou.astralogin.auth.security.attempt.AttemptType;
 import pl.dawcou.astralogin.auth.security.ip.IPBanManager;
 import pl.dawcou.astralogin.auth.security.ip.IPManager;
 import pl.dawcou.astralogin.system.SoundManager;
+import pl.dawcou.astralogin.system.utils.TimeUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -80,7 +81,7 @@ public class IPManagerCommand implements CommandExecutor, TabCompleter {
                     sender.sendMessage(plugin.getLanguageManager().getWithPrefix("ip-manager.info.banned")
                             .replace("%player%", inputName)
                             .replace("%ip%", playerIp)
-                            .replace("%time%", String.valueOf(timeLeft))
+                            .replace("%time%", TimeUtils.formatTime(timeLeft))
                             .replace("%reason%", reason.name()));
                 }
                 plugin.getSoundManager().playSound(p, SoundManager.SoundType.SUCCESS);

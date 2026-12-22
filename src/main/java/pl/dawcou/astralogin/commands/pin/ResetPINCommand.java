@@ -7,7 +7,8 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jspecify.annotations.NonNull;
 import pl.dawcou.astralogin.AstraLogin;
-import pl.dawcou.astralogin.auth.password.PINManager;
+import pl.dawcou.astralogin.auth.password.pin.PINManager;
+import pl.dawcou.astralogin.auth.password.pin.PINVerificationState;
 import pl.dawcou.astralogin.system.SoundManager;
 
 import java.util.UUID;
@@ -16,10 +17,12 @@ public class ResetPINCommand implements CommandExecutor {
 
     private final AstraLogin plugin;
     private final PINManager pinManager;
+    private final PINVerificationState verificationState;
 
-    public ResetPINCommand(AstraLogin plugin, PINManager pinManager) {
+    public ResetPINCommand(AstraLogin plugin, PINManager pinManager, PINVerificationState verificationState) {
         this.plugin = plugin;
         this.pinManager = pinManager;
+        this.verificationState = verificationState;
     }
 
     @Override
@@ -53,27 +56,44 @@ public class ResetPINCommand implements CommandExecutor {
             targetName = inputName;
         }
 
-        if (!pinManager.hasPIN(targetUUID)) {
-            sender.sendMessage(plugin.getLanguageManager().getWithPrefix("reset-pin.no-has-pin"));
+        if (plugin.getAccountManager().isAccountOperationInProgress(targetUUID, targetName)) {
+            sender.sendMessage(plugin.getLanguageManager().getWithPrefix("account-move.in-progress"));
             plugin.getSoundManager().playSound(p, SoundManager.SoundType.FAIL);
             return true;
         }
 
-        pinManager.deletePIN(targetUUID);
+        if (!verificationState.tryBeginReset(targetUUID)) {
+            sender.sendMessage(plugin.getLanguageManager().getWithPrefix("reset-pin.verification-in-progress")
+                    .replace("%player%", targetName));
+            plugin.getSoundManager().playSound(p, SoundManager.SoundType.FAIL);
+            return true;
+        }
 
-        sender.sendMessage(plugin.getLanguageManager().getWithPrefix("reset-pin.admin.success")
-                .replace("%player%", targetName));
-        plugin.getSoundManager().playSound(p, SoundManager.SoundType.SUCCESS);
+        try {
+            if (!pinManager.hasPIN(targetUUID)) {
+                sender.sendMessage(plugin.getLanguageManager().getWithPrefix("reset-pin.no-has-pin"));
+                plugin.getSoundManager().playSound(p, SoundManager.SoundType.FAIL);
+                return true;
+            }
 
-        String adminName = sender.getName();
-        plugin.getLogManager().log("Admin " + adminName + " reset PIN for player " + targetName);
+            pinManager.deletePIN(targetUUID);
 
-        Player targetPlayer = Bukkit.getPlayer(targetUUID);
+            sender.sendMessage(plugin.getLanguageManager().getWithPrefix("reset-pin.admin.success")
+                    .replace("%player%", targetName));
+            plugin.getSoundManager().playSound(p, SoundManager.SoundType.SUCCESS);
 
-        if (targetPlayer != null) {
-            targetPlayer.sendMessage(
-                    plugin.getLanguageManager().getWithPrefix("reset-pin.player.message")
-            );
+            String adminName = sender.getName();
+            plugin.getLogManager().log("Admin " + adminName + " reset PIN for player " + targetName);
+
+            Player targetPlayer = Bukkit.getPlayer(targetUUID);
+
+            if (targetPlayer != null) {
+                targetPlayer.sendMessage(
+                        plugin.getLanguageManager().getWithPrefix("reset-pin.player.message")
+                );
+            }
+        } finally {
+            verificationState.finishReset(targetUUID);
         }
 
         return true;

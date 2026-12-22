@@ -57,6 +57,11 @@ public class LogFilter extends AbstractFilter {
         if (action.equalsIgnoreCase("MASK")) {
             String masked = maskPassword(formatted, maskFromArgument);
 
+            // If masking failed, suppress the original entry instead of logging secrets in plain text.
+            if (masked.equals(formatted)) {
+                return Result.DENY;
+            }
+
             sendingMaskedMessage.set(true);
             try {
                 ROOT_LOGGER.info(masked);
@@ -76,14 +81,13 @@ public class LogFilter extends AbstractFilter {
             return 2;
         }
 
-        // /2fa unsetup <kod> / /tfa unsetup <kod>
-        // Backup codes mogą zawierać myślnik, np. 1234-5678.
-        if (message.matches("(?i).*(?:2fa|tfa)\\s+unsetup\\s+\\d+(?:-\\d+)?(?:\\s.*)?")) {
+        // /2fa unsetup <kod> / /tfa unsetup <kod>; suppress malformed codes too.
+        if (message.matches("(?i).*/(?:2fa|tfa)\\s+unsetup(?:\\s+.*)?")) {
             return 2;
         }
 
-        // /2fa <kod> / /tfa <kod>
-        if (message.matches("(?i).*(?:2fa|tfa)\\s+\\d+(?:-\\d+)?(?:\\s.*)?")) {
+        // /2fa <kod> / /tfa <kod>; suppress malformed codes too.
+        if (message.matches("(?i).*/(?:2fa|tfa)\\s+\\S+(?:\\s.*)?")) {
             return 1;
         }
 

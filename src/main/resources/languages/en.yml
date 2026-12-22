@@ -48,6 +48,8 @@ messages:
   # --- /forgotpass ---
   forgot-password:
     usage: "&cCorrect usage: &e/forgotpass <PIN>"
+    no-account: "&cYou are not registered!"
+    verification-in-progress: "&cPIN verification is already in progress. Please wait for it to finish!"
     wrong-pin: "&cWrong PIN!"
     no-has-pin: "&cYou do not have a registered PIN!"
 
@@ -326,6 +328,12 @@ messages:
       not-linked: "&cYour Minecraft account is not linked to Discord!"
       2fa-enabled: "&cYou cannot unlink Discord while Two-Factor Authentication (2FA) via Discord is enabled! Disable 2FA first"
       success: "&aUnlinked Discord account from your Minecraft account!"
+      admin:
+        usage: "&cCorrect usage: &6/unlinkdiscord <player>"
+        not-linked: "&cPlayer &6%player%'s &caccount is not linked to Discord!"
+        2fa-enabled: "&cCannot unlink Discord for &6%player% &cwhile Discord 2FA is active! Use &6/reset2fa %player% &cfirst"
+        success: "&aUnlinked the Discord account for &e%player%&a."
+        player-notification: "&cAn administrator unlinked the Discord account from your Minecraft account."
 
 
   # --- Account Info Command (/account) ---
@@ -371,6 +379,8 @@ messages:
   account-move:
     usage: "&cCorrect usage: &e/moveaccount <old name, new name>"
     start: "&aStarting verification and migration process for &e%old% &a--> &e%new%"
+    in-progress: "&cAn operation on this account is in progress. Please try again shortly."
+    pin-verification-in-progress: "&cCannot transfer &6%player%&c's account while their PIN is being verified."
 
     success: "&aSuccessfully transferred data from &e%old% &ato &e%new%&a!"
     error-migration: "&cAn error occurred while saving the migrated files!"
@@ -391,6 +401,8 @@ messages:
   reset-password:
     usage: "&cCorrect usage: &e/resetpass <player>"
     no-account: "&cPlayer &6%player% &cdoes not have a registered account!"
+    target:
+      logging-in: "&cCannot reset the password for &6%player% &cbecause they are currently logging in!"
 
     admin:
       success: "&aPassword for player &6%player% &ahas been successfully reset"
@@ -403,6 +415,7 @@ messages:
   reset-pin:
     usage: "&cCorrect usage: &e/resetpin <player>"
     no-has-pin: "&cThis player does not have a registered PIN!"
+    verification-in-progress: "&cCannot reset the PIN for &6%player%&c while their PIN is being verified!"
 
     admin:
       success: "&aSuccessfully reset the PIN for player &6%player%&a!"
@@ -425,19 +438,25 @@ messages:
   reset-ip:
     usage: "&cCorrect usage: &e/resetip <player>"
     no-ip: "&cThis player does not have a saved IP address!"
+    error: "&cCould not retrieve the player's current IP address!"
 
     admin:
       success: "&aIP address for player &6%player% &ahas been successfully reset"
 
     player:
-      kick: "&cYour IP address has been reset by an administrator!"
+      message: "&aAn administrator refreshed the saved IP address for your account."
 
 
   # --- Purge Account (/resetaccount) ---
   purge-account:
     usage: "&cCorrect usage: &e/resetaccount <player>"
+    target:
+      logging-in: "&cCannot delete &6%player%'s &caccount while they are logging in!"
+      pin-verification-in-progress: "&cCannot delete &6%player%'s &caccount while their PIN is being verified!"
+      still-online: "&cCould not disconnect &6%player%&c. The account was not deleted."
     admin:
       success: "&aSuccessfully deleted all account data for player &e%player%!"
+      failure: "&cCould not fully delete account data for &e%player%&c. Check the server console."
 
     player:
       kick: "&cYour account has been completely removed from the server database by an administrator"
@@ -460,7 +479,7 @@ messages:
       setting-up: "&cPlayer &6%target% &cis currently setting up 2FA!"
 
     player:
-      kick: "&cYour two-factor authentication has been removed by an administrator"
+      message: "&cAn administrator removed two-factor authentication (2FA) from your account."
 
 
   # --- Login spawn system ---

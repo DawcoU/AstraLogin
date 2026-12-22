@@ -24,6 +24,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
 public class LoginSystem implements CommandExecutor, TabCompleter {
@@ -32,6 +35,7 @@ public class LoginSystem implements CommandExecutor, TabCompleter {
     private final TwoFactorSystem twoFactorSystem;
 
     private final Set<UUID> loggedIn = ConcurrentHashMap.newKeySet();
+    private final ConcurrentMap<UUID, PendingPasswordLogin> pendingPasswordLogins = new ConcurrentHashMap<>();
 
     public LoginSystem(AstraLogin plugin) {
         this.plugin = plugin;
@@ -61,6 +65,7 @@ public class LoginSystem implements CommandExecutor, TabCompleter {
     // --------------------------------------------------
     public void removeLoggedIn(UUID uuid) {
         loggedIn.remove(uuid);
+        pendingPasswordLogins.remove(uuid);
     }
 
     // ----------------------------------------------------------------
@@ -282,6 +287,14 @@ public class LoginSystem implements CommandExecutor, TabCompleter {
 
     private void handleLogin(Player p, String[] args) {
         UUID uuid = p.getUniqueId();
+
+        long accountOperationVersion = plugin.getAccountManager().getOperationVersion(uuid);
+        if (plugin.getAccountManager().isAccountOperationInProgress(uuid, p.getName())) {
+            p.sendMessage(plugin.getLanguageManager().getWithPrefix("account-move.in-progress"));
+            plugin.getSoundManager().playSound(p, SoundManager.SoundType.FAIL);
+            return;
+        }
+
         String password = plugin.getPasswordManager().getPassword(uuid);
 
         if (password == null) {
@@ -317,13 +330,14 @@ public class LoginSystem implements CommandExecutor, TabCompleter {
                             uuid,
                             currentIP,
                             result.rehashNeeded(),
-                            result.newHash()
+                            result.newHash(),
+                            accountOperationVersion
                     );
                     break;
 
                 case INVALID_PASSWORD:
                     plugin.getSchedulerManager().runSync(() ->
-                            handleInvalidPassword(p, currentIP)
+                            handleInvalidPassword(p, currentIP, uuid, accountOperationVersion)
                     );
                     break;
 
@@ -344,12 +358,17 @@ public class LoginSystem implements CommandExecutor, TabCompleter {
         });
     }
 
-    private void handlePasswordVerificationSuccess(Player p, UUID uuid, String currentIP, boolean rehashNeeded, String newHash) {
-        if (rehashNeeded && newHash != null) {
-            plugin.getPasswordManager().savePassword(uuid, newHash);
+    private void handlePasswordVerificationSuccess(
+            Player p,
+            UUID uuid,
+            String currentIP,
+            boolean rehashNeeded,
+            String newHash,
+            long accountOperationVersion
+    ) {
+        if (!plugin.getAccountManager().isOperationVersionCurrent(uuid, accountOperationVersion)) {
+            return;
         }
-
-        plugin.getIPManager().saveIP(uuid, currentIP);
 
         boolean is2FASessionEnabled = plugin.getConfig()
                 .getBoolean("security.2fa.session.enabled", true);
@@ -362,16 +381,33 @@ public class LoginSystem implements CommandExecutor, TabCompleter {
                 .hasActive2FASession(uuid, currentIP);
 
         if (is2FAEnabled && !hasActive2FA) {
-            plugin.getSchedulerManager().runSync(() -> twoFactorSystem.requestTwoFactor(p, true));
+            PendingPasswordLogin pending = new PendingPasswordLogin(
+                    currentIP, rehashNeeded, newHash, accountOperationVersion
+            );
+            pendingPasswordLogins.put(uuid, pending);
+            plugin.getSchedulerManager().runSync(() -> {
+                if (p.isOnline() && pendingPasswordLogins.get(uuid) == pending) {
+                    twoFactorSystem.requestTwoFactor(p, true);
+                }
+            });
         } else {
             plugin.getSchedulerManager().runSync(() ->
-                    completePasswordLogin(p, uuid, currentIP)
+                    completePasswordLogin(p, uuid, currentIP, rehashNeeded, newHash, accountOperationVersion)
             );
         }
     }
 
-    private void completePasswordLogin(Player p, UUID uuid, String currentIP) {
-        if (!p.isOnline()) {
+    private void completePasswordLogin(
+            Player p,
+            UUID uuid,
+            String currentIP,
+            boolean rehashNeeded,
+            String newHash,
+            long accountOperationVersion
+    ) {
+        if (!p.isOnline()
+                || !plugin.getAccountManager().isOperationVersionCurrent(uuid, accountOperationVersion)
+                || plugin.getAccountManager().isAccountOperationInProgress(uuid, p.getName())) {
             return;
         }
 
@@ -382,6 +418,19 @@ public class LoginSystem implements CommandExecutor, TabCompleter {
             return;
         }
 
+        boolean accountDataUpdated = plugin.getAccountManager().runIfOperationVersionCurrent(
+                uuid,
+                accountOperationVersion,
+                () -> commitPasswordLoginData(uuid, currentIP, rehashNeeded, newHash)
+        );
+        if (!accountDataUpdated) {
+            return;
+        }
+
+        finishPasswordLogin(p, uuid, currentIP);
+    }
+
+    private void finishPasswordLogin(Player p, UUID uuid, String currentIP) {
         finishLogin(p);
 
         p.sendTitle(
@@ -403,7 +452,89 @@ public class LoginSystem implements CommandExecutor, TabCompleter {
         plugin.getAccountManager().recordLogin(uuid, p.getName());
     }
 
-    private void handleInvalidPassword(Player p, String currentIP) {
+    private void commitPasswordLoginData(UUID uuid, String currentIP, boolean rehashNeeded, String newHash) {
+        if (rehashNeeded && newHash != null) {
+            plugin.getPasswordManager().savePassword(uuid, newHash);
+        }
+        plugin.getIPManager().saveIP(uuid, currentIP);
+    }
+
+    public boolean hasPendingPasswordLogin(UUID uuid) {
+        return pendingPasswordLogins.containsKey(uuid);
+    }
+
+    /** Fires PlayerLoginEvent for a password login that is waiting for 2FA. */
+    public boolean firePendingPasswordLoginEvent(Player p, String currentIP) {
+        UUID uuid = p.getUniqueId();
+        PendingPasswordLogin pending = pendingPasswordLogins.get(uuid);
+        if (pending == null) {
+            return true;
+        }
+
+        if (!p.isOnline()
+                || !pending.ip.equals(currentIP)
+                || !plugin.getAccountManager().isOperationVersionCurrent(uuid, pending.accountOperationVersion)
+                || plugin.getAccountManager().isAccountOperationInProgress(uuid, p.getName())) {
+            return false;
+        }
+
+        PlayerLoginEvent event = new PlayerLoginEvent(p, currentIP);
+        Bukkit.getPluginManager().callEvent(event);
+        return !event.isCancelled();
+    }
+
+    /** Commits the deferred password-login data after both login events and 2FA verification succeed. */
+    public boolean commitPendingPasswordLogin(Player p, BooleanSupplier consumeVerifiedCode) {
+        UUID uuid = p.getUniqueId();
+        PendingPasswordLogin pending = pendingPasswordLogins.get(uuid);
+        if (pending == null) {
+            return false;
+        }
+
+        if (!p.isOnline()
+                || !plugin.getAccountManager().isOperationVersionCurrent(uuid, pending.accountOperationVersion)
+                || plugin.getAccountManager().isAccountOperationInProgress(uuid, p.getName())) {
+            return false;
+        }
+
+        AtomicBoolean codeConsumed = new AtomicBoolean(false);
+        boolean accountDataUpdated = plugin.getAccountManager().runIfOperationVersionCurrent(
+                uuid,
+                pending.accountOperationVersion,
+                () -> {
+                    if (consumeVerifiedCode != null && !consumeVerifiedCode.getAsBoolean()) {
+                        return;
+                    }
+                    codeConsumed.set(true);
+                    commitPasswordLoginData(uuid, pending.ip, pending.rehashNeeded, pending.newHash);
+                }
+        );
+        if (!accountDataUpdated || !codeConsumed.get() || !pendingPasswordLogins.remove(uuid, pending)) {
+            return false;
+        }
+
+        plugin.getIpTrustManager().changeTrustScore(
+                pending.ip,
+                plugin.getIpTrustManager().getLoginSuccessPoints()
+        );
+        plugin.getAccountManager().recordLogin(uuid, p.getName());
+        return true;
+    }
+
+    private record PendingPasswordLogin(String ip, boolean rehashNeeded, String newHash, long accountOperationVersion) {}
+
+    private void handleInvalidPassword(
+            Player p,
+            String currentIP,
+            UUID uuid,
+            long accountOperationVersion
+    ) {
+        if (!p.isOnline()
+                || !plugin.getAccountManager().isOperationVersionCurrent(uuid, accountOperationVersion)
+                || plugin.getAccountManager().isAccountOperationInProgress(uuid, p.getName())) {
+            return;
+        }
+
         PlayerFailedLoginEvent event = new PlayerFailedLoginEvent(p, currentIP);
         Bukkit.getPluginManager().callEvent(event);
 

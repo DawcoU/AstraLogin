@@ -1,4 +1,4 @@
-package pl.dawcou.astralogin.auth.password;
+package pl.dawcou.astralogin.auth.password.pin;
 
 import pl.dawcou.astralogin.AstraLogin;
 import pl.dawcou.astralogin.data.PlayerDataManager;

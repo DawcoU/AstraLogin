@@ -6,16 +6,110 @@ import pl.dawcou.astralogin.data.PlayerDataManager;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public class AccountManager {
 
     private final AstraLogin plugin;
     private final PlayerDataManager playerDataManager;
+    private final Object accountOperationLock = new Object();
+    private final Set<UUID> lockedUUIDs = new HashSet<>();
+    private final Set<String> lockedNames = new HashSet<>();
+    private final Map<UUID, Long> operationVersions = new HashMap<>();
 
     public AccountManager(AstraLogin plugin, PlayerDataManager playerDataManager) {
         this.plugin = plugin;
         this.playerDataManager = playerDataManager;
+    }
+
+    public boolean beginAccountOperation(UUID uuid, String name) {
+        synchronized (accountOperationLock) {
+            String nameKey = normalizeName(name);
+            if (lockedUUIDs.contains(uuid) || lockedNames.contains(nameKey)) {
+                return false;
+            }
+            lockedUUIDs.add(uuid);
+            lockedNames.add(nameKey);
+            bumpOperationVersion(uuid);
+            return true;
+        }
+    }
+
+    public boolean beginAccountMigration(UUID oldUUID, String oldName, UUID newUUID, String newName) {
+        synchronized (accountOperationLock) {
+            String oldNameKey = normalizeName(oldName);
+            String newNameKey = normalizeName(newName);
+            if (lockedUUIDs.contains(oldUUID)
+                    || lockedUUIDs.contains(newUUID)
+                    || lockedNames.contains(oldNameKey)
+                    || lockedNames.contains(newNameKey)) {
+                return false;
+            }
+
+            lockedUUIDs.add(oldUUID);
+            lockedUUIDs.add(newUUID);
+            lockedNames.add(oldNameKey);
+            lockedNames.add(newNameKey);
+            bumpOperationVersion(oldUUID);
+            bumpOperationVersion(newUUID);
+            return true;
+        }
+    }
+
+    public void endAccountOperation(UUID uuid, String name) {
+        synchronized (accountOperationLock) {
+            lockedUUIDs.remove(uuid);
+            lockedNames.remove(normalizeName(name));
+        }
+    }
+
+    public void endAccountMigration(UUID oldUUID, String oldName, UUID newUUID, String newName) {
+        synchronized (accountOperationLock) {
+            lockedUUIDs.remove(oldUUID);
+            lockedUUIDs.remove(newUUID);
+            lockedNames.remove(normalizeName(oldName));
+            lockedNames.remove(normalizeName(newName));
+        }
+    }
+
+    public boolean isAccountOperationInProgress(UUID uuid, String name) {
+        synchronized (accountOperationLock) {
+            return lockedUUIDs.contains(uuid) || lockedNames.contains(normalizeName(name));
+        }
+    }
+
+    public long getOperationVersion(UUID uuid) {
+        synchronized (accountOperationLock) {
+            return operationVersions.getOrDefault(uuid, 0L);
+        }
+    }
+
+    public boolean isOperationVersionCurrent(UUID uuid, long version) {
+        synchronized (accountOperationLock) {
+            return operationVersions.getOrDefault(uuid, 0L) == version;
+        }
+    }
+
+    public boolean runIfOperationVersionCurrent(UUID uuid, long version, Runnable action) {
+        synchronized (accountOperationLock) {
+            if (operationVersions.getOrDefault(uuid, 0L) != version || lockedUUIDs.contains(uuid)) {
+                return false;
+            }
+            action.run();
+            return true;
+        }
+    }
+
+    private void bumpOperationVersion(UUID uuid) {
+        operationVersions.merge(uuid, 1L, Long::sum);
+    }
+
+    private String normalizeName(String name) {
+        return name == null ? "" : name.toLowerCase(Locale.ROOT);
     }
 
     public void recordRegister(UUID uuid, String name) {
@@ -61,7 +155,10 @@ public class AccountManager {
     }
 
     public void purgeAccountData(UUID uuid) {
-        String name = playerDataManager.getString(uuid, "account.name");
+        purgeAccountData(uuid, playerDataManager.getString(uuid, "account.name"));
+    }
+
+    public void purgeAccountData(UUID uuid, String name) {
 
         if (name != null && !name.isEmpty()) {
             String lowerName = name.toLowerCase(Locale.ROOT);

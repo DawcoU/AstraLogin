@@ -33,6 +33,12 @@ public class JoinHandler {
     public void handleJoin(PlayerJoinEvent e) {
         Player p = e.getPlayer();
         UUID uuid = p.getUniqueId();
+
+        if (plugin.getAccountManager().isAccountOperationInProgress(uuid, p.getName())) {
+            p.kickPlayer(plugin.getLanguageManager().getMessage("account-move.in-progress"));
+            return;
+        }
+
         String ip = Objects.requireNonNull(p.getAddress()).getAddress().getHostAddress();
 
         // Sprawdzenie wymagania Captchy na samym starcie
@@ -65,6 +71,12 @@ public class JoinHandler {
 
     public void continueLoginFlow(Player p, UUID uuid, String ip) {
         LoginSystem loginSystem = plugin.getLoginSystem();
+        long accountOperationVersion = plugin.getAccountManager().getOperationVersion(uuid);
+
+        if (plugin.getAccountManager().isAccountOperationInProgress(uuid, p.getName())) {
+            p.kickPlayer(plugin.getLanguageManager().getMessage("account-move.in-progress"));
+            return;
+        }
 
         // Update Checker
         if (plugin.getConfig().getBoolean("settings.update.check-updates", true)
@@ -77,6 +89,12 @@ public class JoinHandler {
             boolean premium = plugin.getPremiumManager().isPremium(p);
 
             plugin.getSchedulerManager().runForEntity(p, () -> {
+                if (!p.isOnline()
+                        || !plugin.getAccountManager().isOperationVersionCurrent(uuid, accountOperationVersion)
+                        || plugin.getAccountManager().isAccountOperationInProgress(uuid, p.getName())) {
+                    return;
+                }
+
                 IPTrustManager.TrustLevel level = plugin.getIpTrustManager().getTrustLevel(ip);
                 if (premium && (level != IPTrustManager.TrustLevel.FATAL && !plugin.getSuspicionManager().hasAtLeast(uuid, SuspicionLevel.MEDIUM))) {
                     PlayerPremiumLoginEvent event = new PlayerPremiumLoginEvent(p, ip);

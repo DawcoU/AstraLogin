@@ -1,7 +1,6 @@
 package pl.dawcou.astralogin;
 
 import net.kyori.adventure.platform.bukkit.BukkitAudiences;
-import org.apache.logging.log4j.core.LoggerContext;
 import org.bstats.bukkit.Metrics;
 import org.bukkit.Bukkit;
 import org.bukkit.command.*;
@@ -25,12 +24,14 @@ import pl.dawcou.astralogin.auth.sessions.SessionManager;
 import pl.dawcou.astralogin.auth.manage.*;
 import pl.dawcou.astralogin.auth.AccountManager;
 import pl.dawcou.astralogin.auth.manage.spawn.SpawnManager;
-import pl.dawcou.astralogin.auth.password.PINManager;
+import pl.dawcou.astralogin.auth.password.pin.PINManager;
+import pl.dawcou.astralogin.auth.password.pin.PINVerificationState;
 import pl.dawcou.astralogin.auth.password.PasswordManager;
 import pl.dawcou.astralogin.auth.security.premium.PremiumManager;
 import pl.dawcou.astralogin.auth.security.ip.IPTrustManager;
 import pl.dawcou.astralogin.commands.account.*;
 import pl.dawcou.astralogin.commands.discord.DiscordCommand;
+import pl.dawcou.astralogin.commands.discord.UnlinkDiscordCommand;
 import pl.dawcou.astralogin.commands.email.EmailCommand;
 import pl.dawcou.astralogin.commands.email.ResetEmailCommand;
 import pl.dawcou.astralogin.commands.ip.ResetIPCommand;
@@ -42,7 +43,9 @@ import pl.dawcou.astralogin.commands.pin.ResetPINCommand;
 import pl.dawcou.astralogin.commands.admin.*;
 import pl.dawcou.astralogin.commands.ip.IPManagerCommand;
 import pl.dawcou.astralogin.commands.ip.IPTrustCommand;
-import pl.dawcou.astralogin.commands.twofactor.TwoFactorCommands;
+import pl.dawcou.astralogin.commands.twofactor.ResetTwoFactorCommand;
+import pl.dawcou.astralogin.commands.twofactor.TwoFactorCommand;
+import pl.dawcou.astralogin.commands.twofactor.TwoFactorCommandState;
 import pl.dawcou.astralogin.data.GlobalDataManager;
 import pl.dawcou.astralogin.data.PlayerDataManager;
 import pl.dawcou.astralogin.file.BackupManager;
@@ -87,7 +90,6 @@ public class AstraLogin extends JavaPlugin implements Listener {
     private static AstraLogin instance;
     private BukkitAudiences adventure;
     private KeyPair keyPair;
-    private LogFilter logFilter;
     private DataEncryptionManager encryptionManager;
 
     private boolean debugEnabled;
@@ -120,6 +122,7 @@ public class AstraLogin extends JavaPlugin implements Listener {
     private LoginSystem loginSystem;
     private PasswordManager passwordManager;
     private PINManager pinManager;
+    private PINVerificationState pinVerificationState;
     private SessionManager sessionManager;
     private AttemptManager attemptManager;
     private TwoFactorManager twoFactorManager;
@@ -183,6 +186,7 @@ public class AstraLogin extends JavaPlugin implements Listener {
     public LoginSystem getLoginSystem() { return loginSystem; }
     public PasswordManager getPasswordManager() { return passwordManager; }
     public PINManager getPinManager() { return pinManager; }
+    public PINVerificationState getPinVerificationState() { return pinVerificationState; }
     public SessionManager getSessionManager() { return sessionManager; }
     public AttemptManager getAttemptManager() { return attemptManager; }
     public TwoFactorManager getTwoFactorManager() { return twoFactorManager; }
@@ -318,11 +322,9 @@ public class AstraLogin extends JavaPlugin implements Listener {
 
         // --- FILTRACJA LOGÓW (UKRYWANIE HASEŁ) ---
         try {
-            logFilter = new LogFilter(this);
-
-            LoggerContext context = LoggerContext.getContext(false);
-            context.addFilter(logFilter);
-            context.updateLoggers();
+            org.apache.logging.log4j.core.Logger rootLogger =
+                    (org.apache.logging.log4j.core.Logger) org.apache.logging.log4j.LogManager.getRootLogger();
+            rootLogger.addFilter(new LogFilter(this));
 
         } catch (Exception e) {
             noticeManager.sendLoggerError(e);
@@ -349,11 +351,12 @@ public class AstraLogin extends JavaPlugin implements Listener {
         LoginSpawnCommand loginSpawnCommand = new LoginSpawnCommand(this);
 
         ResetPassCommand resetPassCommand = new ResetPassCommand(this);
-        ForgotPassCommand forgotPassCommand = new ForgotPassCommand(this);
+        pinVerificationState = new PINVerificationState();
+        ForgotPassCommand forgotPassCommand = new ForgotPassCommand(this, pinVerificationState);
         ChangePassCommand changePassCommand = new ChangePassCommand(this);
 
         PINCommand pinCommand = new PINCommand(this, pinManager);
-        ResetPINCommand resetPINCommand = new ResetPINCommand(this, pinManager);
+        ResetPINCommand resetPINCommand = new ResetPINCommand(this, pinManager, pinVerificationState);
 
         AccountCommand accountCommand = new AccountCommand(this);
         ResetAccountCommand resetAccountCommand = new ResetAccountCommand(this);
@@ -362,10 +365,17 @@ public class AstraLogin extends JavaPlugin implements Listener {
         MoveAccountCommand moveAccountCommand = new MoveAccountCommand(this);
         LogoutCommand logoutCommand = new LogoutCommand(this);
 
-        TwoFactorCommands twoFactorCommands = new TwoFactorCommands(this, twoFactorManager, loginSystem);
+        TwoFactorCommandState twoFactorCommandState = new TwoFactorCommandState();
+        TwoFactorCommand twoFactorCommand = new TwoFactorCommand(
+                this, twoFactorManager, loginSystem, twoFactorCommandState
+        );
+        ResetTwoFactorCommand resetTwoFactorCommand = new ResetTwoFactorCommand(
+                this, twoFactorManager, loginSystem, twoFactorCommandState
+        );
 
         EmailCommand emailCommand = new EmailCommand(this, twoFactorManager);
         DiscordCommand discordCommand = new DiscordCommand(this, twoFactorManager);
+        UnlinkDiscordCommand unlinkDiscordCommand = new UnlinkDiscordCommand(this, twoFactorManager);
 
         ResetEmailCommand resetEmailCommand = new ResetEmailCommand(this, twoFactorManager.getEmailManager());
 
@@ -385,7 +395,7 @@ public class AstraLogin extends JavaPlugin implements Listener {
 
         registerCommand("pin", pinCommand, pinCommand);
         registerCommand("wyloguj", logoutCommand);
-        registerCommand("2fa", twoFactorCommands, twoFactorCommands);
+        registerCommand("2fa", twoFactorCommand, twoFactorCommand);
         registerCommand("mail", emailCommand, emailCommand);
         registerCommand("discord", discordCommand, discordCommand);
 
@@ -395,8 +405,9 @@ public class AstraLogin extends JavaPlugin implements Listener {
         registerCommand("zresetujpin", resetPINCommand);
         registerCommand("zresetujip", resetIPCommand);
         registerCommand("zresetujkonto", resetAccountCommand);
-        registerCommand("zresetuj2fa", twoFactorCommands);
+        registerCommand("zresetuj2fa", resetTwoFactorCommand);
         registerCommand("zresetujmail", resetEmailCommand);
+        registerCommand("odlaczdiscord", unlinkDiscordCommand);
         registerCommand("konto", accountCommand);
         registerCommand("listakont", accountsListCommand);
 
@@ -502,14 +513,6 @@ public class AstraLogin extends JavaPlugin implements Listener {
 
         if (languageManager != null) {
             languageManager.printMissingKeys();
-        }
-
-        if (logFilter != null) {
-            LoggerContext context = LoggerContext.getContext(false);
-            context.removeFilter(logFilter);
-            context.updateLoggers();
-
-            logFilter = null;
         }
 
         if (twoFactorManager != null && twoFactorManager.getDiscordManager() != null) {

@@ -48,10 +48,10 @@ public class GuiCaptchaListeners implements Listener {
             String ip = Objects.requireNonNull(player.getAddress()).getAddress().getHostAddress();
 
             if (GuiCaptchaHandler.verifyClick(player, event.getCurrentItem())) {
-                GuiCaptchaHandler.removeSession(player);
-                player.closeInventory();
-
-                plugin.getCaptchaManager().handleCaptchaSuccess(player);
+                plugin.getCaptchaManager().handleCaptchaSuccess(player, () -> {
+                    GuiCaptchaHandler.removeSession(player);
+                    player.closeInventory();
+                });
             } else {
                 PlayerFailedCaptchaEvent captchaEvent = new PlayerFailedCaptchaEvent(player, ip);
                 Bukkit.getPluginManager().callEvent(captchaEvent);

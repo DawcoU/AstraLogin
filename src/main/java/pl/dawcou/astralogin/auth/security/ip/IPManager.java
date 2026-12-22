@@ -178,6 +178,10 @@ public class IPManager {
         ipBanManager.resetIPAttempts(ip);
     }
 
+    public void unbanIP(String ip) {
+        ipBanManager.unbanIP(ip);
+    }
+
     // ----------------------------------------------------------------------------------------------------
     // Configuration Reload
     // ----------------------------------------------------------------------------------------------------

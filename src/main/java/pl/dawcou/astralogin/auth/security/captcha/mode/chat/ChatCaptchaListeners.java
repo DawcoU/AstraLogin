@@ -35,9 +35,10 @@ public class ChatCaptchaListeners implements Listener {
 
         plugin.getSchedulerManager().runForEntity(player, () -> {
             if (ChatCaptchaHandler.verifyAnswer(player, message)) {
-                ChatCaptchaHandler.removeSession(player);
-
-                plugin.getCaptchaManager().handleCaptchaSuccess(player);
+                plugin.getCaptchaManager().handleCaptchaSuccess(
+                        player,
+                        () -> ChatCaptchaHandler.removeSession(player)
+                );
             } else {
                 PlayerFailedCaptchaEvent captchaEvent = new PlayerFailedCaptchaEvent(player, ip);
                 Bukkit.getPluginManager().callEvent(captchaEvent);

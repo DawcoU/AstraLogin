@@ -20,12 +20,19 @@ public class PreLoginHandler {
 
     public void handlePreLogin(AsyncPlayerPreLoginEvent e) {
         UUID uuid = e.getUniqueId();
+        String playerName = e.getName();
         IPManager ipManager = plugin.getIPManager();
+
+        if (plugin.getAccountManager().isAccountOperationInProgress(uuid, playerName)) {
+            e.disallow(
+                    AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
+                    plugin.getLanguageManager().getMessage("account-move.in-progress")
+            );
+            return;
+        }
 
         String currentIP = e.getAddress().getHostAddress();
         String savedIP = ipManager.getIP(uuid);
-
-        String playerName = e.getName();
 
         // Wykrywanie lokalnego adresu IP
         if (currentIP.equalsIgnoreCase("127.0.0.1") || currentIP.equalsIgnoreCase("::1")) {

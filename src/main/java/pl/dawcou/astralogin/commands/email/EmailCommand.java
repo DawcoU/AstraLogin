@@ -93,7 +93,7 @@ public final class EmailCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        if (isVerificationPending(uuid)) {
+        if (twoFactorManager.isSetupActive(uuid)) {
             player.sendMessage(plugin.getLanguageManager().getWithPrefix("mail.setup-active"));
             plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
             return true;
@@ -126,7 +126,7 @@ public final class EmailCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        if (isVerificationPending(uuid)) {
+        if (twoFactorManager.isSetupActive(uuid)) {
             player.sendMessage(plugin.getLanguageManager().getWithPrefix("mail.setup-active"));
             plugin.getSoundManager().playSound(player, SoundManager.SoundType.FAIL);
             return true;
@@ -158,16 +158,6 @@ public final class EmailCommand implements CommandExecutor, TabCompleter {
         plugin.getSoundManager().playSound(player, SoundManager.SoundType.SUCCESS);
         plugin.getLogManager().log("Player " + player.getName() + " deleted their email address");
         return true;
-    }
-
-    // --------------------------------------------------
-    // Setup state check
-    // --------------------------------------------------
-
-    private boolean isVerificationPending(UUID uuid) {
-        return twoFactorManager.getTotpManager().isSetupActive(uuid)
-                || twoFactorManager.getEmailManager().hasPendingCode(uuid)
-                || twoFactorManager.getDiscordManager().hasPendingCode(uuid);
     }
 
     // --------------------------------------------------

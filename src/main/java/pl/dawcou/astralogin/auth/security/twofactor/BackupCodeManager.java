@@ -20,6 +20,13 @@ import java.util.function.Consumer;
 
 public final class BackupCodeManager {
 
+    public record BackupCodeVerification(String matchedHash, PasswordHasher.VerificationResult result) {
+        public boolean isValid() {
+            return matchedHash != null && result != null
+                    && result.status() == PasswordHasher.HashStatus.SUCCESS;
+        }
+    }
+
     private static final int MIN_BACKUP_CODES = 5;
     private static final int MAX_BACKUP_CODES = 15;
     private static final int DEFAULT_BACKUP_CODES = 10;
@@ -210,6 +217,75 @@ public final class BackupCodeManager {
         });
     }
 
+    /** Verifies a backup code asynchronously without consuming it. */
+    public void verifyBackupCode(UUID uuid, String inputCode, Consumer<BackupCodeVerification> callback) {
+        if (uuid == null || inputCode == null || inputCode.isBlank()) {
+            dispatchBackupVerification(callback, new BackupCodeVerification(null, invalidPasswordResult()));
+            return;
+        }
+
+        List<String> savedCodes = getSavedBackupCodes(uuid);
+        if (savedCodes.isEmpty()) {
+            dispatchBackupVerification(callback, new BackupCodeVerification(null, invalidPasswordResult()));
+            return;
+        }
+
+        String cleanInput = inputCode.trim().toUpperCase();
+        plugin.getSchedulerManager().runAsync(() -> {
+            String matchedCode = null;
+            PasswordHasher.VerificationResult lastResult = null;
+
+            try {
+                for (String savedCode : savedCodes) {
+                    PasswordHasher.VerificationResult result = plugin.getPasswordManager()
+                            .getPasswordHasher()
+                            .verifyPassword(cleanInput, savedCode);
+                    lastResult = result;
+
+                    if (result == null) {
+                        continue;
+                    }
+
+                    if (result.status() == PasswordHasher.HashStatus.SUCCESS
+                            || (result.status() == PasswordHasher.HashStatus.INVALID_PASSWORD
+                            && savedCode.equalsIgnoreCase(cleanInput))) {
+                        matchedCode = savedCode;
+                        break;
+                    }
+
+                    if (result.status() == PasswordHasher.HashStatus.RATE_LIMITED_PLAYER
+                            || result.status() == PasswordHasher.HashStatus.RATE_LIMITED_SERVER
+                            || result.status() == PasswordHasher.HashStatus.ERROR) {
+                        break;
+                    }
+                }
+            } catch (RuntimeException exception) {
+                plugin.getLogger().warning("Could not verify a backup code: " + exception.getMessage());
+            }
+
+            PasswordHasher.VerificationResult result = matchedCode != null
+                    ? successResult()
+                    : lastResult != null ? lastResult : invalidPasswordResult();
+            dispatchBackupVerification(callback, new BackupCodeVerification(matchedCode, result));
+        });
+    }
+
+    /** Consumes a hash returned by verifyBackupCode, checking the stored list again. */
+    public boolean consumeBackupCode(UUID uuid, String matchedHash) {
+        if (uuid == null || matchedHash == null || matchedHash.isBlank()) {
+            return false;
+        }
+
+        List<String> currentCodes = getSavedBackupCodes(uuid);
+        boolean removed = currentCodes.removeIf(code -> code.equals(matchedHash));
+        if (!removed) {
+            return false;
+        }
+
+        saveBackupCodes(uuid, currentCodes);
+        return true;
+    }
+
     private int clampCodeCount(int value) {
         return Math.max(MIN_BACKUP_CODES, Math.min(MAX_BACKUP_CODES, value));
     }
@@ -282,6 +358,13 @@ public final class BackupCodeManager {
     }
 
     private void dispatchBackupResult(Consumer<PasswordHasher.VerificationResult> callback, PasswordHasher.VerificationResult result) {
+        if (callback == null) {
+            return;
+        }
+        plugin.getSchedulerManager().runSync(() -> callback.accept(result));
+    }
+
+    private void dispatchBackupVerification(Consumer<BackupCodeVerification> callback, BackupCodeVerification result) {
         if (callback == null) {
             return;
         }

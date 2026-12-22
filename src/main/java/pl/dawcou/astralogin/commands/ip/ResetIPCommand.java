@@ -52,18 +52,26 @@ public class ResetIPCommand implements CommandExecutor {
                 return true;
             }
 
-            if (ipManager.getIP(targetUuid) == null) {
-                sender.sendMessage(plugin.getLanguageManager().getWithPrefix("reset-ip.no-ip"));
-                plugin.getSoundManager().playSound(p, SoundManager.SoundType.FAIL);
-                return true;
-            }
+            Player onlineTarget = Bukkit.getPlayer(targetUuid);
+            if (onlineTarget != null && onlineTarget.isOnline()) {
+                var address = onlineTarget.getAddress();
+                if (address == null || address.getAddress() == null) {
+                    sender.sendMessage(plugin.getLanguageManager().getWithPrefix("reset-ip.error"));
+                    plugin.getSoundManager().playSound(p, SoundManager.SoundType.FAIL);
+                    return true;
+                }
 
-            ipManager.deleteIP(targetUuid);
+                String currentIP = address.getAddress().getHostAddress();
+                ipManager.saveIP(targetUuid, currentIP);
+                onlineTarget.sendMessage(plugin.getLanguageManager().getWithPrefix("reset-ip.player.message"));
+            } else {
+                if (ipManager.getIP(targetUuid) == null) {
+                    sender.sendMessage(plugin.getLanguageManager().getWithPrefix("reset-ip.no-ip"));
+                    plugin.getSoundManager().playSound(p, SoundManager.SoundType.FAIL);
+                    return true;
+                }
 
-            Player onlineTarget = Bukkit.getPlayerExact(inputName);
-            if (onlineTarget != null) {
-                String kickReason = plugin.getLanguageManager().getMessage("reset-ip.player.kick");
-                onlineTarget.kickPlayer(kickReason);
+                ipManager.deleteIP(targetUuid);
             }
 
             String successMsg = plugin.getLanguageManager().getWithPrefix("reset-ip.admin.success")

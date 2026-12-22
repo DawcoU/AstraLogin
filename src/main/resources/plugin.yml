@@ -44,6 +44,8 @@ commands:
     aliases: [email]
   discord:
     aliases: [dc]
+  odlaczdiscord:
+    aliases: [unlinkdiscord, unlinkdc]
   przenieskonto:
     aliases: [moveaccount]
   spawnlogowania:
@@ -73,6 +75,8 @@ permissions:
   astralogin.resetaccount:
     default: op
   astralogin.reset2fa:
+    default: op
+  astralogin.unlinkdiscord:
     default: op
   astralogin.account:
     default: op
